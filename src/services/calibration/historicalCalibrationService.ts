@@ -108,6 +108,21 @@ export interface CalibrationEvaluation {
   marketMRR: number | null;
   /** Races that had usable market data, so the coverage behind the two market figures. */
   marketRacesEvaluated: number;
+  /**
+   * Win accuracy of each market baseline, with its own race count.
+   *
+   * 'odds' is the primary baseline: the shortest price, races without complete
+   * odds excluded rather than answered by a different market. 'bets' is the
+   * streck favourite. 'hybrid' is the legacy blend the fields above report, and
+   * is NOT the market - it is odds in 55% of races and streck in the rest.
+   */
+  baselines: Record<string, {
+    winAccuracy: number | null; mrr: number | null; races: number; correct: number;
+    /** The MODEL's hits on exactly these races, so the comparison is like for like. */
+    modelCorrect: number;
+  }>;
+  /** Races where the actual winner was rankable, the denominator behind winAccuracy. */
+  winTotal: number;
   racesEvaluated: number;
   /** Horses with real km-time data (estimated-fallback horses excluded) */
   horsesEvaluated: number;
@@ -362,9 +377,23 @@ export async function collectCalibrationData(
  * than it appears. Races that fall short are excluded and counted, so the coverage
  * behind the metric stays visible rather than silently shrinking it.
  */
+/**
+ * Which market to rank by.
+ *
+ * 'hybrid' is the historical behaviour and is kept as the default so existing
+ * callers are unchanged: odds when every horse is priced, bet distribution for
+ * the whole race otherwise. That fallback fires in 45% of holdout races and the
+ * streck favourite wins less often, so the blend scores 36.9% where the odds
+ * favourite alone scores 38.1%. Reporting the blend as "market" understated the
+ * baseline and so overstated the model's margin over it - report 'odds' as the
+ * primary baseline and label 'hybrid' as legacy.
+ */
+export type MarketSource = 'hybrid' | 'odds' | 'bets';
+
 export function marketRankByKey(
   raceData: V75RaceData,
-  keys: string[]
+  keys: string[],
+  source: MarketSource = 'hybrid'
 ): Map<string, number> | null {
   if (keys.length < 2) return null;
 
@@ -378,12 +407,19 @@ export function marketRankByKey(
   }
   const usable = (v?: number): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0;
 
-  let strength: ((key: string) => number) | null = null;
-  if (keys.every(k => usable(byKey.get(k)?.liveOdds))) {
-    strength = k => -byKey.get(k)!.liveOdds!;
-  } else if (keys.every(k => usable(byKey.get(k)?.betDistribution))) {
-    strength = k => byKey.get(k)!.betDistribution!;
-  }
+  const byOdds = keys.every(k => usable(byKey.get(k)?.liveOdds))
+    ? (k: string) => -byKey.get(k)!.liveOdds!
+    : null;
+  const byBets = keys.every(k => usable(byKey.get(k)?.betDistribution))
+    ? (k: string) => byKey.get(k)!.betDistribution!
+    : null;
+
+  // 'odds' and 'bets' return null rather than substituting the other market,
+  // so a race missing that data is excluded from the baseline instead of
+  // silently answered by a different one.
+  const strength = source === 'odds' ? byOdds
+    : source === 'bets' ? byBets
+    : (byOdds ?? byBets);
   if (!strength) return null;
 
   const ranks = new Map<string, number>();
@@ -415,6 +451,11 @@ export async function evaluateWeights(
   let horsesEvaluated = 0;
   let estimatedHorsesSkipped = 0;
   let racesEvaluated = 0;
+  const baselines: Record<string, { correct: number; mrrSum: number; races: number; modelCorrect: number }> = {
+    hybrid: { correct: 0, mrrSum: 0, races: 0, modelCorrect: 0 },
+    odds:   { correct: 0, mrrSum: 0, races: 0, modelCorrect: 0 },
+    bets:   { correct: 0, mrrSum: 0, races: 0, modelCorrect: 0 },
+  };
   let marketWinCorrect = 0;
   let marketMRRSum = 0;
   let marketRacesEvaluated = 0;
@@ -480,8 +521,16 @@ export async function evaluateWeights(
 
             // Scored over exactly the horses the model was scored on, so the two
             // win rates are directly comparable rather than measuring different fields.
-            const marketRanks = marketRankByKey(race.raceData, realHorses.map(horseKey));
-            const marketWinnerRank = marketRanks?.get(actualWinnerHorseKey);
+            const keysForMarket = realHorses.map(horseKey);
+            for (const src of ['hybrid', 'odds', 'bets'] as const) {
+              const rank = marketRankByKey(race.raceData, keysForMarket, src)?.get(actualWinnerHorseKey);
+              if (rank === undefined) continue;
+              const b = baselines[src];
+              b.races++; b.mrrSum += 1 / rank;
+              if (rank === 1) b.correct++;
+              if (predictedWinnerRank === 1) b.modelCorrect++;
+            }
+            const marketWinnerRank = marketRankByKey(race.raceData, keysForMarket)?.get(actualWinnerHorseKey);
             if (marketWinnerRank !== undefined) {
               marketRacesEvaluated++;
               marketMRRSum += 1 / marketWinnerRank;
@@ -547,6 +596,14 @@ export async function evaluateWeights(
     marketWinAccuracy:     marketRacesEvaluated > 0 ? marketWinCorrect / marketRacesEvaluated : null,
     marketMRR:             marketRacesEvaluated > 0 ? marketMRRSum / marketRacesEvaluated : null,
     marketRacesEvaluated,
+    baselines: Object.fromEntries(Object.entries(baselines).map(([k, v]) => [k, {
+      winAccuracy: v.races > 0 ? v.correct / v.races : null,
+      mrr: v.races > 0 ? v.mrrSum / v.races : null,
+      races: v.races,
+      correct: v.correct,
+      modelCorrect: v.modelCorrect,
+    }])),
+    winTotal,
     racesEvaluated,
     horsesEvaluated,
     estimatedHorsesSkipped,

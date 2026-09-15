@@ -56,25 +56,41 @@ async function main() {
     ...configFiles.map(loadConfig),
   ];
 
-  // Every config is scored on the same holdout, so one market line describes all
-  // of them. Captured from the first evaluation rather than recomputed.
-  let market: { winAccuracy: number | null; mrr: number | null; races: number } | undefined;
+  // Every config is scored on the same holdout, so one set of baseline lines
+  // describes all of them. Captured from the first evaluation.
+  let baselines: any;
 
   for (const cfg of configs) {
     const e = await evaluateWeights(holdout, cfg.weights, cfg.curves);
-    market ??= { winAccuracy: e.marketWinAccuracy, mrr: e.marketMRR, races: e.marketRacesEvaluated };
-    const edge = e.marketWinAccuracy !== null
-      ? `  edge=${((e.winAccuracy - e.marketWinAccuracy) * 100 >= 0 ? '+' : '')}${((e.winAccuracy - e.marketWinAccuracy) * 100).toFixed(1)}pp`
-      : '';
-    console.log(`${cfg.label.padEnd(45)} MRR=${e.winnerMRR.toFixed(4)}  win=${(e.winAccuracy * 100).toFixed(1)}%  top3=${(e.winnerTop3Accuracy * 100).toFixed(1)}%  top5=${(e.winnerTop5Accuracy * 100).toFixed(1)}%  rankMAE=${e.rankMAE.toFixed(2)}${edge}`);
+    baselines ??= e.baselines;
+    // No edge column here on purpose. It used to subtract the hybrid baseline,
+    // which is the streck favourite in 45% of races, and so overstated the
+    // margin. Compare against ODDS FAVOURITE below.
+    console.log(`${cfg.label.padEnd(45)} MRR=${e.winnerMRR.toFixed(4)}  win=${(e.winAccuracy * 100).toFixed(1)}%  ${e.baselines.hybrid.modelCorrect + (e.winTotal - e.baselines.hybrid.races)}/${e.winTotal}  top3=${(e.winnerTop3Accuracy * 100).toFixed(1)}%  rankMAE=${e.rankMAE.toFixed(2)}`);
   }
 
-  // Backing the favourite already wins roughly a third of Swedish trotting races,
-  // so a model win rate without this line is unanchored.
-  if (market?.winAccuracy != null && market.mrr != null) {
-    console.log(`\n${'MARKET (favourite)'.padEnd(45)} MRR=${market.mrr.toFixed(4)}  win=${(market.winAccuracy * 100).toFixed(1)}%  over ${market.races} of ${races} races`);
-  } else {
-    console.log(`\nMARKET (favourite): no usable odds/betDistribution in this holdout`);
+  // Backing the favourite already wins roughly a third of Swedish trotting
+  // races, so a model win rate without these lines is unanchored. Three of
+  // them, because they are three different claims.
+  if (baselines) {
+    console.log('');
+    for (const [key, label] of [
+      ['odds',   'ODDS FAVOURITE (primary)'],
+      ['bets',   'BETTING FAVOURITE (streck)'],
+      ['hybrid', 'LEGACY HYBRID (not a market)'],
+    ] as [string, string][]) {
+      const b = baselines[key];
+      if (b?.winAccuracy == null) { console.log(`${label.padEnd(45)} no usable data`); continue; }
+      const modelHere = (100 * b.modelCorrect / b.races).toFixed(1);
+      const gap = (100 * (b.modelCorrect - b.correct) / b.races).toFixed(1);
+      console.log(`${label.padEnd(45)} win=${(b.winAccuracy * 100).toFixed(1)}%  ${b.correct}/${b.races}` +
+        `   model on the same races ${modelHere}%  (${(Number(gap) >= 0 ? '+' : '')}${gap}pp)`);
+    }
+    const cover = baselines.odds?.races ?? 0;
+    console.log(`
+  ${cover} of ${races} races have complete odds for every ranked horse` +
+      ` (${(100 * cover / races).toFixed(0)}%). LEGACY HYBRID answers the rest with streck,` +
+      ` which is why it scores lower and must not be read as "the market".`);
   }
 }
 
