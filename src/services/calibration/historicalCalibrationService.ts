@@ -30,7 +30,15 @@ import { fromCachedRawTime } from '@/services/v75Cache/rawTimeCacheMapper';
 // ~400:1 probability ratio, confident-and-wrong dominates the average, and the
 // cheapest way to raise the score is to stop predicting. Overridable so the
 // scale can be swept rather than assumed.
-const PL_TAU_SECONDS = Number(process.env.PL_TAU ?? 5);
+/**
+ * Seconds per unit of log-strength in the Plackett-Luce conversion.
+ *
+ * Exported because scripts/market-anchored.ts needs the SAME scale to put a
+ * market log-probability on the model's seconds axis. It used to hold its own
+ * copy at 0.5 - a factor of ten out, under a comment claiming the two matched -
+ * which silently down-weighted the market by 10x in every alpha sweep it ran.
+ */
+export const PL_TAU_SECONDS = Number(process.env.PL_TAU ?? 5);
 /** Only the first K placings count — deep-field order is noise. */
 const PL_TOP_K = 5;
 

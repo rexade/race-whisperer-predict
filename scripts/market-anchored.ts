@@ -25,9 +25,13 @@
 import * as fs from 'fs';
 import { chronologicalHoldout } from '../src/services/calibration/datasetSplits';
 import { RaceResultProcessor } from '../src/components/v75/services/raceResultProcessor';
+import { PL_TAU_SECONDS } from '../src/services/calibration/historicalCalibrationService';
 import { loadDataset, primeDriverRatings } from './cli-common';
 
-const TAU = 0.5; // PL_TAU_SECONDS, matching historicalCalibrationService
+// Imported rather than copied. The local constant read 0.5 against the service's
+// 5.0 under a comment asserting they matched, so every alpha sweep this script
+// ran weighted the market at a tenth of its intended scale.
+const TAU = PL_TAU_SECONDS;
 const arg = (f: string) => { const i = process.argv.indexOf(f); return i >= 0 ? process.argv[i + 1] : undefined; };
 const SIGNAL = (arg('--signal') ?? 'time') as 'time' | 'adjustments' | 'base';
 
