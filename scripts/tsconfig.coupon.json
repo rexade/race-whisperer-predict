@@ -1,0 +1,12 @@
+{
+  "extends": "../tsconfig.app.json",
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": ["node", "vite/client"]
+  },
+  "include": [
+    "coupon-audit-data.ts", "evaluate-coupons.ts", "fetch-coupon-source.ts", "shadow-ticket.ts", "compare-coupon-optimizer.ts",
+    "__tests__/coupon-audit.test.ts"
+  ]
+}

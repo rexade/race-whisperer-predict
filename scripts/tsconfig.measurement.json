@@ -1,0 +1,16 @@
+{
+  "extends": "../tsconfig.app.json",
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": ["node", "vite/client"]
+  },
+  "include": [
+    "prepare-measurement.ts", "measurement-data.ts", "spotcheck-data.ts",
+    "spotcheck-dataset.ts", "analyze-spotcheck.ts", "fetch-repair-source.ts",
+    "repair-dataset.ts", "repair-dataset-data.ts", "verify-repaired-samples.ts", "verify-measurement.ts",
+    "verify-market-pools.ts", "prepare-weight-signals.ts", "weight-signal-data.ts", "verify-weight-signals.ts",
+    "__tests__/measurement-data.test.ts", "__tests__/spotcheck-data.test.ts",
+    "__tests__/repair-dataset-data.test.ts", "__tests__/weight-signal-data.test.ts"
+  ]
+}

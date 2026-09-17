@@ -1,0 +1,4 @@
+{
+  "extends": "./tsconfig.coupon.json",
+  "include": ["abc-coupon-data.ts", "evaluate-abc-coupons.ts", "__tests__/abc-coupon-data.test.ts"]
+}

@@ -1,0 +1,12 @@
+{
+  "extends": "../tsconfig.app.json",
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": ["node", "vite/client"]
+  },
+  "include": [
+    "joint-calibration-data.ts", "joint-calibration-search.ts", "prepare-joint-calibration.ts",
+    "fit-joint-calibration.ts", "evaluate-joint-calibration.ts", "__tests__/joint-calibration.test.ts"
+  ]
+}

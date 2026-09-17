@@ -1,0 +1,14 @@
+{
+  "extends": "../tsconfig.app.json",
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": ["node", "vite/client"]
+  },
+  "include": [
+    "margin-form-data.ts", "margin-experiment-data.ts", "margin-experiment-eval.ts",
+    "fetch-margin-experiment.ts", "evaluate-margin-experiment.ts", "verify-margin-experiment.ts",
+    "__tests__/margin-form-data.test.ts", "__tests__/margin-experiment-data.test.ts",
+    "__tests__/margin-experiment-eval.test.ts"
+  ]
+}

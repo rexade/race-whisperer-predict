@@ -35,6 +35,7 @@ data/*
 # forward and never re-collected, so it lives in git rather than on one disk.
 !data/odds-snapshots.jsonl
 reports/
+outputs/
 *.readable.txt
 
 # Repo self-archives and local env
