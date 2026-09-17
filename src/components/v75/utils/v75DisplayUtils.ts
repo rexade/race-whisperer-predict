@@ -38,7 +38,10 @@ export const formatEarnings = (earnings: number) => {
   return adjustedEarnings.toFixed(0);
 };
 
+const hasShoeValue = (value: unknown) => [true, false, 1, 0, '1', '0', 'true', 'false'].includes(value as boolean | number | string);
+
 export const getShoesDisplay = (frontHasShoe: any, backHasShoe: any) => {
+  if (!hasShoeValue(frontHasShoe) || !hasShoeValue(backHasShoe)) return '-';
   // Enhanced validation and conversion to handle edge cases
   const frontShoe = frontHasShoe === true || frontHasShoe === 1 || frontHasShoe === "1" || frontHasShoe === "true";
   const backShoe = backHasShoe === true || backHasShoe === 1 || backHasShoe === "1" || backHasShoe === "true";
@@ -63,6 +66,7 @@ export const getShoesDisplay = (frontHasShoe: any, backHasShoe: any) => {
 };
 
 export const getShoesColor = (frontHasShoe: any, backHasShoe: any) => {
+  if (!hasShoeValue(frontHasShoe) || !hasShoeValue(backHasShoe)) return 'text-muted-foreground';
   // Enhanced validation and conversion to handle edge cases
   const frontShoe = frontHasShoe === true || frontHasShoe === 1 || frontHasShoe === "1" || frontHasShoe === "true";
   const backShoe = backHasShoe === true || backHasShoe === 1 || backHasShoe === "1" || backHasShoe === "true";
@@ -76,15 +80,16 @@ export const getSulkyDisplay = (sulkyType: string | undefined) => {
   // Removed console logs to reduce noise
   
   if (!sulkyType || typeof sulkyType !== 'string') {
-    return 'VA';
+    return '-';
   }
   
   // CRITICAL FIX: Detect and handle [object Object] corruption
   if (sulkyType.includes('[object Object]') || sulkyType === '[object Object]') {
-    return 'VA'; // Safe fallback
+    return '-';
   }
   
   const type = sulkyType.toUpperCase().trim();
+  if (!type || type === 'UNKNOWN') return '-';
   
   // ENHANCED: More comprehensive sulky type mappings with ATG API codes
   switch (type) {

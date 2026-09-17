@@ -21,7 +21,7 @@ const CACHE_KEY_PREFIX = 'calibration_dataset_';
 const DB_NAME = 'race_whisperer_calibration';
 const DB_VERSION = 1;
 const STORE_NAME = 'datasets';
-const CURRENT_SCHEMA_VERSION = 4;
+const CURRENT_SCHEMA_VERSION = 5;
 
 // HorseRawKmTime contains only JSON-safe values. Keeping the serialized shape
 // identical prevents new provenance fields from being lost when this type grows.

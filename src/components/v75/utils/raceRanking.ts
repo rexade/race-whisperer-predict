@@ -18,7 +18,7 @@ export const predictedSeconds = (h: V75HorseResult): number => {
   if (!t) return Number.POSITIVE_INFINITY;
 
   const seconds = t.minutes * 60 + t.seconds + t.tenths / 10;
-  return Number.isFinite(seconds) ? seconds : Number.POSITIVE_INFINITY;
+  return Number.isFinite(seconds) && seconds > 0 ? seconds : Number.POSITIVE_INFINITY;
 };
 
 /** The score used everywhere a predicted order is presented or persisted. */

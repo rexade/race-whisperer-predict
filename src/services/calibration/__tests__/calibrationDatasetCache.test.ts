@@ -25,7 +25,16 @@ describe('calibration dataset cache game type isolation', () => {
 
     expect(await loadCalibrationDataset(6, 'V75')).toEqual(v75);
     expect(await loadCalibrationDataset(6, 'V85')).toEqual(v85);
-    expect(JSON.parse(localStorage.getItem('calibration_dataset_V75_6mo')!).schemaVersion).toBe(4);
+    expect(JSON.parse(localStorage.getItem('calibration_dataset_V75_6mo')!).schemaVersion).toBe(5);
+  });
+
+  it('rejects old input schemas containing unconverted odds and missing scratch flags', async () => {
+    await saveCalibrationDataset(6, [{ date: '2026-01-01', races: [] }], 'V75');
+    const key = 'calibration_dataset_V75_6mo';
+    const old = JSON.parse(localStorage.getItem(key)!);
+    old.schemaVersion = 4;
+    localStorage.setItem(key, JSON.stringify(old));
+    expect(await loadCalibrationDataset(6, 'V75')).toBeNull();
   });
 
   it('round-trips every raw-time field without changing provenance metadata', async () => {

@@ -16,7 +16,7 @@ export interface ATGHistoricalRecord {
     startMethod: string;
     firstPrize?: number;             // Race class indicator
   };
-  odds?: number;                    // Historical odds for this start
+  odds?: number;                    // Raw ATG odds in hundredths; metadata uses decimal odds
   finishOrder?: number;              // Numeric finish position
   track: {
     name: string;
@@ -434,7 +434,7 @@ export const processHistoricalRecords = (
 
   const oddsValues = metadataRecords
     .filter(r => r.odds != null && Number.isFinite(r.odds) && r.odds > 0)
-    .map(r => r.odds!);
+    .map(r => r.odds! / 100);
 
   const averageHistoricalOdds = oddsValues.length > 0
     ? oddsValues.reduce((sum, v) => sum + v, 0) / oddsValues.length
@@ -444,7 +444,7 @@ export const processHistoricalRecords = (
   const sortedByDate = metadataRecords
     .filter(r => r.odds != null && Number.isFinite(r.odds) && r.odds > 0 && r.date)
     .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-  const lastOdds = sortedByDate.length > 0 ? sortedByDate[0].odds : undefined;
+  const lastOdds = sortedByDate.length > 0 ? sortedByDate[0].odds! / 100 : undefined;
 
   return {
     records: finalRecords,

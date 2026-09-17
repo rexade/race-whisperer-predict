@@ -4,7 +4,7 @@ import { RawTimeCacheInput, toCachedRawTime } from './rawTimeCacheMapper';
 import { log } from '@/lib/logger';
 import { apiHeaders, assertResponseOk, isPersistenceApiEnabled } from '../apiClient';
 
-export const RAW_TIMES_SCHEMA_VERSION = 7;
+export const RAW_TIMES_SCHEMA_VERSION = 8;
 
 export class RawTimesCache {
 

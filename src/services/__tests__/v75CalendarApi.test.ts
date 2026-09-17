@@ -1,9 +1,11 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fetchRaceById } from '@/services/raceDataCache';
+import { fetchEnhancedRaceData } from '../enhancedAtgApi';
 import {
   fetchRaceDataForGame,
   fetchV75GameInfo,
+  extractHorseData,
   type V75GameInfo,
 } from '../v75CalendarApi';
 
@@ -66,6 +68,24 @@ describe('v75CalendarApi contracts', () => {
   });
 
   afterEach(() => vi.unstubAllGlobals());
+
+  it('keeps repaired metadata consistent through the enhanced API route', async () => {
+    const payload: any = racePayload('2024-03-02_5_1');
+    payload.starts[0].scratched = true;
+    payload.starts[0].horse.age = 6;
+    payload.starts[0].horse.shoes = { reported: false, front: { hasShoe: false } };
+    payload.starts[0].horse.sulky = { reported: false, type: { code: 'AM' } };
+    vi.mocked(fetch).mockResolvedValue({ ok: true, json: async () => payload } as Response);
+    const result = await fetchEnhancedRaceData(payload.id);
+    const h = result.horses[0];
+    expect(h.scratched).toBe(true);
+    expect(h.age).toBe(6);
+    expect(h.statistics.earningsPerStart).toBe(100);
+    expect(h.driver.winPercentage2025).toBe(24);
+    expect(h.trainer?.winPercentage2025).toBe(34);
+    expect(h.shoes.front).toBeUndefined();
+    expect(h.sulky).toEqual({ type: '', reported: false });
+  });
 
   it('keeps program number separate from true post position and enriches pools by program number', async () => {
     vi.mocked(fetchRaceById).mockResolvedValue(racePayload());
@@ -132,6 +152,32 @@ describe('v75CalendarApi contracts', () => {
       winPercentage: 0,
       earningsPerStart: 0,
     });
+  });
+
+  it('keeps the API earnings-per-start unit and prefers the explicit value', () => {
+    const start = racePayload().starts[0];
+    Object.assign(start.horse.statistics.life, { starts: 94, earnings: 390921800, earningsPerStart: 4158742 });
+    expect(extractHorseData(start, 'race-1', '2024-03-02').statistics.earningsPerStart).toBe(4158742);
+    delete (start.horse.statistics.life as any).earningsPerStart;
+    expect(extractHorseData(start, 'race-1', '2024-03-02').statistics.earningsPerStart).toBe(4158743);
+    Object.assign(start.horse.statistics.life, { earningsPerStart: 0 });
+    expect(extractHorseData(start, 'race-1', '2024-03-02').statistics.earningsPerStart).toBe(0);
+  });
+
+  it('preserves scratch status and unknown equipment instead of inventing barefoot or VA', () => {
+    const start: any = racePayload().starts[0];
+    start.scratched = true;
+    start.horse.shoes = { reported: false, front: { hasShoe: false }, back: { hasShoe: false } };
+    start.horse.sulky = { reported: false };
+    const horse = extractHorseData(start, 'race-1', '2024-03-02');
+    expect(horse.scratched).toBe(true);
+    expect(horse.shoes.front).toBeUndefined();
+    expect(horse.shoes.back).toBeUndefined();
+    expect(horse.shoes.frontChanged).toBeUndefined();
+    expect(horse.sulky.type).toBe('');
+    expect(horse.sulky.reported).toBe(false);
+    delete start.scratched;
+    expect(extractHorseData(start, 'race-1', '2024-03-02').scratched).toBe(false);
   });
 
   it('rejects an incomplete race card instead of returning fulfilled races', async () => {

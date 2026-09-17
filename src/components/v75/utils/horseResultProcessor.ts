@@ -18,6 +18,8 @@ export const processHorseResults = async (
   analysisDate?: string,
   postPositionCurves?: PostPositionCurves
 ): Promise<V75HorseResult[]> => {
+  // Missing prices or results do not imply a scratch.
+  const activeRace = { ...race, horses: race.horses.filter(h => h.scratched !== true) };
   const safeRaceTrack = extractTrackNameAsString(race.track);
   const horseResults: V75HorseResult[] = [];
 
@@ -25,7 +27,7 @@ export const processHorseResults = async (
   log.debug(`  - Total horses to process: ${race.horses.length}`);
   log.debug(`  - Raw KM times available: ${rawKmTimes.length}`);
 
-  for (const horse of race.horses) {
+  for (const horse of activeRace.horses) {
     const horseKey = horseKeyFromRaceHorse(race.raceId, horse);
     const rawTimeData = rawKmTimes.find(rt => horseKeyFromRawTime(rt) === horseKey);
     // Use un-penalized best time for normalization so final = raw + totalAdjustment (e.g. 1:11.5 + 0.04 = 1:11.54).
@@ -44,7 +46,7 @@ export const processHorseResults = async (
 
     const modernNormalizedResult = applyHorseNormalization(
       horse,
-      race,
+      activeRace,
       rawKmTime,
       extractedData,
       weights,
@@ -61,7 +63,7 @@ export const processHorseResults = async (
     // Build the final horse result with notifiee information
     const horseResult = buildHorseResult(
       horse,
-      race,
+      activeRace,
       rawKmTime,
       modernNormalizedResult,
       extractedData,
@@ -78,7 +80,7 @@ export const processHorseResults = async (
 
   // Store race analysis data for post-race comparison if analysis date is provided
   if (analysisDate) {
-    await storeRaceAnalysisData(race, horseResults, analysisDate);
+    await storeRaceAnalysisData(activeRace, horseResults, analysisDate);
   }
 
   return horseResults;

@@ -22,7 +22,7 @@ describe('RawTimesCache schema', () => {
     vi.unstubAllGlobals();
   });
 
-  it.each([undefined, 6])('treats schema %s as a cache miss', async schemaVersion => {
+  it.each([undefined, 6, 7])('treats schema %s as a cache miss', async schemaVersion => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({
       raceId: 'race-1',
       raceNumber: 1,

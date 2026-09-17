@@ -5,12 +5,24 @@ import {
   invalidateDriverRatingCache,
   primeDriverRatingCache,
   saveDriverRatings,
+  computeDriverRatings,
 } from '../driverRatingService';
 
 describe('driverRatingService', () => {
   afterEach(() => {
     invalidateDriverRatingCache();
     vi.unstubAllGlobals();
+  });
+
+  it('does not count explicit scratches as driver starts even with a stored result', () => {
+    const make = (scratched: boolean): any => [{ date: '2026-01-01', races: [{ raceId: 'r',
+      raceData: { horses: [{ horseKey: 'a', driver: { firstName: 'Test', lastName: 'Driver' } },
+        { horseKey: 'b', scratched, driver: { firstName: 'Test', lastName: 'Driver' } }] },
+      actualResults: new Map([['a', { position: 1 }], ['b', { position: 2 }]]) }] }];
+    const onlyActive = make(true);
+    onlyActive[0].races[0].raceData.horses.pop();
+    expect(computeDriverRatings(make(true))).toEqual(computeDriverRatings(onlyActive));
+    expect(computeDriverRatings(make(false))).not.toEqual(computeDriverRatings(onlyActive));
   });
 
   it('keeps ratings available in memory when persistent storage is unavailable', () => {

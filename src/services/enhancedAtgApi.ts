@@ -1,19 +1,30 @@
 import { log } from '@/lib/logger';
+import { extractHorseData } from './v75CalendarApi';
 
 export interface EnhancedHorseData {
   horseKey?: string;
   horseId: number;
   name: string;
   startNumber?: number;
+  scratched?: boolean;
+  age?: number;
+  birthYear?: number;
+  sex?: string;
+  liveOdds?: number;
+  betDistribution?: number;
   postPosition: number;
   distance: number;
   startMethod: string;
   shoes: {
-    front: boolean;
-    back: boolean;
+    front?: boolean;
+    back?: boolean;
+    frontChanged?: boolean;
+    backChanged?: boolean;
+    reported?: boolean;
   };
   sulky: {
     type: string;
+    reported?: boolean;
   };
   homeTrack: string;
   statistics: {
@@ -184,19 +195,6 @@ export const fetchEnhancedRaceData = async (raceId: string): Promise<EnhancedRac
           hasDirectField: start.horse.statistics?.life?.earningsPerStart !== undefined
         });
 
-        // Debug driver statistics structure
-        log.debug(`Driver statistics for ${start.driver.firstName} ${start.driver.lastName}:`, {
-          statistics: start.driver.statistics,
-          years: start.driver.statistics?.years,
-          year2025: start.driver.statistics?.years?.['2025'],
-          winPercentage2025: start.driver.statistics?.years?.['2025']?.winPercentage
-        });
-
-        // Get driver 2025 win percentage from correct path
-        const winPercentage2025 = start.driver.statistics?.years?.['2025']?.winPercentage || 0;
-
-        log.debug(`Driver 2025 win percentage resolved to: ${winPercentage2025}% from path: statistics.years.2025.winPercentage`);
-
         // ENHANCED: Debug shoes structure with detailed logging
         log.debug(`Shoes data for ${start.horse.name}:`, {
           shoes: start.horse.shoes,
@@ -226,93 +224,15 @@ export const fetchEnhancedRaceData = async (raceId: string): Promise<EnhancedRac
 
         log.debug(`Enhanced API - ALL POSSIBLE sulky data sources:`, JSON.stringify(sulkyDataSources, null, 2));
 
-        let sulkyTypeCode = 'VA'; // Default to Vanlig (normal)
-        let sulkySource = 'default';
-
-        // Enhanced API often uses .type.code structure - check that first
-        if (start.horse?.sulky?.type?.code) {
-          sulkyTypeCode = String(start.horse.sulky.type.code);
-          sulkySource = 'start.horse.sulky.type.code';
-          log.debug(`Enhanced API - Found sulky type in start.horse.sulky.type.code:`, sulkyTypeCode);
-        } else if (start.sulky?.type?.code) {
-          sulkyTypeCode = String(start.sulky.type.code);
-          sulkySource = 'start.sulky.type.code';
-          log.debug(`Enhanced API - Found sulky type in start.sulky.type.code:`, sulkyTypeCode);
-        } else if (start.equipment?.sulky?.type?.code) {
-          sulkyTypeCode = String(start.equipment.sulky.type.code);
-          sulkySource = 'start.equipment.sulky.type.code';
-          log.debug(`Enhanced API - Found sulky type in start.equipment.sulky.type.code:`, sulkyTypeCode);
-        } else if (start.horse?.sulky?.type) {
-          sulkyTypeCode = String(start.horse.sulky.type);
-          sulkySource = 'start.horse.sulky.type';
-          log.debug(`Enhanced API - Found sulky type in start.horse.sulky.type:`, sulkyTypeCode);
-        } else if (start.sulky?.type) {
-          sulkyTypeCode = String(start.sulky.type);
-          sulkySource = 'start.sulky.type';
-          log.debug(`Enhanced API - Found sulky type in start.sulky.type:`, sulkyTypeCode);
-        } else if (start.equipment?.sulky?.type) {
-          sulkyTypeCode = String(start.equipment.sulky.type);
-          sulkySource = 'start.equipment.sulky.type';
-          log.debug(`Enhanced API - Found sulky type in start.equipment.sulky.type:`, sulkyTypeCode);
-        } else {
-          log.debug(`Enhanced API - No sulky data found. Using default VA. Checked paths:`, {
-            'start.horse?.sulky?.type?.code': start.horse?.sulky?.type?.code,
-            'start.sulky?.type?.code': start.sulky?.type?.code,
-            'start.equipment?.sulky?.type?.code': start.equipment?.sulky?.type?.code,
-            'start.horse?.sulky?.type': start.horse?.sulky?.type,
-            'start.sulky?.type': start.sulky?.type,
-            'start.equipment?.sulky?.type': start.equipment?.sulky?.type
-          });
-        }
-
-        log.debug(`Enhanced API - Final sulky processing result:`, {
-          sulkyTypeCode,
-          sulkySource,
-          originalValue: sulkyDataSources[sulkySource as keyof typeof sulkyDataSources]
-        });
-
+        const extracted = extractHorseData(start, raceId, data.date || raceId.slice(0, 10));
         const enhancedHorse: EnhancedHorseData = {
-          horseId: start.horse.id,
-          name: start.horse.name,
-          startNumber,
-          postPosition: postPos,
+          ...extracted,
           distance: start.distance || data.distance, // Individual horse distance (important for volte starts)
           startMethod: data.startMethod,
-          shoes: {
-            front: start.horse.shoes?.front?.hasShoe || false,
-            back: start.horse.shoes?.back?.hasShoe || false
-          },
-          sulky: {
-            type: sulkyTypeCode
-          },
-          homeTrack: start.horse.homeTrack?.name || "Unknown",
-          statistics: {
-            startPoints: start.horse.statistics?.life?.startPoints || 0,
-            earningsPerStart: (() => {
-              // Check if API provides earningsPerStart directly
-              const directEarningsPerStart = start.horse.statistics?.life?.earningsPerStart;
-              if (directEarningsPerStart !== undefined && directEarningsPerStart !== null) {
-                // API provides earningsPerStart directly, assume it's in öre
-                log.debug(`Using direct API earningsPerStart: ${directEarningsPerStart} ore for ${start.horse.name}`);
-                return directEarningsPerStart;
-              }
-
-              // Fallback: calculate from total earnings and starts
-              log.debug(`Calculating earningsPerStart from totals for ${start.horse.name}`);
-              return calculateEarningsPerStart(
-                start.horse.statistics?.life?.earnings || 0,
-                start.horse.statistics?.life?.starts || 1
-              );
-            })(),
-            placePercentage: start.horse.statistics?.life?.placePercentage || 0,
-            winPercentage: start.horse.statistics?.life?.winPercentage || 0
-          },
+          homeTrack: extracted.homeTrack?.name || extracted.homeTrack || 'Unknown',
           driver: {
-            firstName: start.driver.firstName,
-            lastName: start.driver.lastName,
-            winPercentage: start.driver.statistics?.winPercentage || 0,
-            winPercentage2025: winPercentage2025,
-            experience: start.driver.statistics?.starts || 0
+            ...extracted.driver,
+            experience: start.driver?.statistics?.starts ?? extracted.driver.experience
           }
         };
 
@@ -322,7 +242,6 @@ export const fetchEnhancedRaceData = async (raceId: string): Promise<EnhancedRac
           shoesFront: enhancedHorse.shoes.front,
           shoesBack: enhancedHorse.shoes.back,
           sulkyType: enhancedHorse.sulky.type,
-          sulkySource: sulkySource,
           earningsPerStart: enhancedHorse.statistics.earningsPerStart
         });
 
@@ -377,19 +296,6 @@ export const fetchEnhancedRaceData = async (raceId: string): Promise<EnhancedRac
     log.error("Error fetching enhanced race data:", error);
     throw error;
   }
-};
-
-const calculateEarningsPerStart = (totalEarnings: number, totalStarts: number): number => {
-  if (totalStarts === 0) return 0;
-
-  // Calculate earnings per start and convert to öre (Swedish cents)
-  // ATG API provides earnings in SEK, but our calculations expect öre
-  const earningsPerStartSek = totalEarnings / totalStarts;
-  const earningsPerStartOre = Math.round(earningsPerStartSek * 100);
-
-  log.debug(`Earnings calculation: ${totalEarnings} SEK / ${totalStarts} starts = ${earningsPerStartSek.toFixed(0)} SEK/start = ${earningsPerStartOre} ore/start`);
-
-  return earningsPerStartOre;
 };
 
 // Remove fetchEnhancedStartData function - we only use main race endpoint for horse data

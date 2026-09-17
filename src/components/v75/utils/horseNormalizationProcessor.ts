@@ -27,29 +27,9 @@ const createFallbackKmTime = (
   const baseKmSpeed = 1.65; // minutes per km
   const baseTimeMinutes = baseKmSpeed;
 
-  // Apply adjustments based on available statistics
-  let adjustedTimeMinutes = baseTimeMinutes;
-
-  // Adjust based on horse performance statistics
-  if (horse.statistics?.winPercentage > 0) {
-    const winPercentageAdjustment = (20 - horse.statistics.winPercentage) * 0.001;
-    adjustedTimeMinutes += winPercentageAdjustment;
-    log.debug(`  - Win % adjustment (${horse.statistics.winPercentage}%): ${winPercentageAdjustment.toFixed(4)} minutes`);
-  }
-
-  if (horse.statistics?.startPoints > 0) {
-    const startPointsAdjustment = (70 - horse.statistics.startPoints) * 0.0002;
-    adjustedTimeMinutes += startPointsAdjustment;
-    log.debug(`  - Start points adjustment (${horse.statistics.startPoints}): ${startPointsAdjustment.toFixed(4)} minutes`);
-  }
-
-  // Post position penalty
-  const postPositionPenalty = (horse.postPosition - 1) * 0.002;
-  adjustedTimeMinutes += postPositionPenalty;
-  log.debug(`  - Post position penalty (${horse.postPosition}): ${postPositionPenalty.toFixed(4)} minutes`);
-
-  // Convert to KmTime format
-  const totalSeconds = adjustedTimeMinutes * 60;
+  // Keep the existing display baseline. Unbounded statistics adjustments here
+  // produced negative times and bypassed the configured normalization weights.
+  const totalSeconds = baseTimeMinutes * 60;
   const minutes = Math.floor(totalSeconds / 60);
   const remainingSeconds = totalSeconds % 60;
   const seconds = Math.floor(remainingSeconds);
@@ -109,6 +89,11 @@ export const applyHorseNormalization = (
     .map((h: any) => h.driver2025WinPercentage || h.driver?.winPercentage2025 || h.driver?.winPercentage || 0)
     .filter((v: number) => Number.isFinite(v) && v > 0);
 
+  const raceYear = race.date ? Number.parseInt(race.date.slice(0, 4), 10) : new Date().getFullYear();
+  const horseBirthYear = Number.isFinite(horse.birthYear) && horse.birthYear > 0
+    ? horse.birthYear
+    : Number.isFinite(horse.age) && horse.age > 0 ? raceYear - horse.age : 0;
+
   // STRICT: Only process horses with actual raw KM times for predictions
   if (!rawKmTime) {
     log.debug(`  🚫 NO RAW KM TIME - Creating fallback for UI display only`);
@@ -158,8 +143,8 @@ export const applyHorseNormalization = (
         const diff = new Date(race.date).getTime() - new Date(rawTimeData.lastRaceDate).getTime();
         return Math.max(0, Math.floor(diff / 86_400_000));
       })(),
-      horseBirthYear: (horse as any).birthYear || 0,
-      raceYear: race.date ? parseInt(race.date.split('-')[0], 10) : new Date().getFullYear(),
+      horseBirthYear,
+      raceYear,
       horseSex: (horse as any).sex || '',
       consistencyScore: rawTimeData?.consistencyScore,
       fieldStartPoints,
@@ -233,8 +218,8 @@ export const applyHorseNormalization = (
       const diff = new Date(race.date).getTime() - new Date(rawTimeData.lastRaceDate).getTime();
       return Math.max(0, Math.floor(diff / 86_400_000));
     })(),
-    horseBirthYear: (horse as any).birthYear || 0,
-    raceYear: race.date ? parseInt(race.date.split('-')[0], 10) : new Date().getFullYear(),
+    horseBirthYear,
+    raceYear,
     horseSex: (horse as any).sex || '',
     consistencyScore: rawTimeData?.consistencyScore,
     fieldStartPoints,

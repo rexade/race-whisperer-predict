@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 
-export const COLLECT_CACHE_SCHEMA_VERSION = 1;
+export const COLLECT_CACHE_SCHEMA_VERSION = 2;
 
 export interface CollectedDate<TRace = unknown> {
   date: string;

@@ -42,6 +42,7 @@ export interface V75RaceData {
     horseId: number;
     name: any; // Keep as any for now due to API inconsistency
     startNumber: number;
+    scratched?: boolean;
     postPosition: number;
     distance: number;
     driver: {
@@ -58,8 +59,8 @@ export interface V75RaceData {
       earningsPerStart: number;
     };
     shoes: {
-      front: boolean;
-      back: boolean;
+      front?: boolean;
+      back?: boolean;
       /** True when the front shoe state differs from the horse's previous start (ATG native flag). */
       frontChanged?: boolean;
       backChanged?: boolean;
@@ -68,6 +69,7 @@ export interface V75RaceData {
     };
     sulky: {
       type: string;
+      reported?: boolean;
     };
     /** Win (vinnare) odds at fetch time — live pre-race, final for completed games. */
     liveOdds?: number;
@@ -92,6 +94,7 @@ export interface V75HorseData {
   horseId: number;
   name: any; // Keep as any for now due to API inconsistency
   startNumber: number;
+  scratched?: boolean;
   postPosition: number;
   distance: number;
   driver: {
@@ -109,8 +112,8 @@ export interface V75HorseData {
     earningsPerStartRank?: number; // Added for ranking
   };
   shoes: {
-    front: boolean;
-    back: boolean;
+    front?: boolean;
+    back?: boolean;
     /** True when the front shoe state differs from the horse's previous start (ATG native flag). */
     frontChanged?: boolean;
     backChanged?: boolean;
@@ -119,6 +122,7 @@ export interface V75HorseData {
   };
   sulky: {
     type: string;
+    reported?: boolean;
   };
   /** Win (vinnare) odds at fetch time — live pre-race, final for completed games. */
   liveOdds?: number;
@@ -254,7 +258,8 @@ export const fetchV75GameInfo = async (date: string, gameType: GameType = GAME_T
 const calculateEarningsPerStart = (totalEarnings: number, totalStarts: number): number => {
   if (!totalStarts || totalStarts === 0) return 0;
   if (!totalEarnings || totalEarnings === 0) return 0;
-  return Math.round((totalEarnings / totalStarts) * 100);
+  // ATG earnings and earningsPerStart are both in ore.
+  return Math.round(totalEarnings / totalStarts);
 };
 
 const finiteNumberOr = (value: unknown, fallback: number): number =>
@@ -433,7 +438,7 @@ export const fetchV75CalendarDates = async (year: number, month: number, gameTyp
 /**
  * Extract horse data
  */
-const extractHorseData = (start: any, raceId: string, raceDate: string): V75HorseData => {
+export const extractHorseData = (start: any, raceId: string, raceDate: string): V75HorseData => {
   // Only log detailed extraction if debug logic is enabled
   if (IS_DEBUG) {
     // console.log can be used here if we genuinely need tight loop debugging,
@@ -447,19 +452,20 @@ const extractHorseData = (start: any, raceId: string, raceDate: string): V75Hors
   // Boolean(object) is always true, so the object form MUST be unwrapped via
   // .hasShoe — the old Boolean() coercion silently marked every horse as shod.
   const shoeValue = (v: any): boolean | undefined => {
-    if (v === undefined || v === null) return undefined;
-    if (typeof v === 'object') return v.hasShoe !== undefined ? Boolean(v.hasShoe) : undefined;
-    return Boolean(v);
+    if (v === true || v === 1 || v === 'true' || v === '1') return true;
+    if (v === false || v === 0 || v === 'false' || v === '0') return false;
+    if (v && typeof v === 'object') return shoeValue(v.hasShoe);
+    return undefined;
   };
-  const frontShoes = shoeValue(shoesData.front) ?? shoeValue(shoesData.frontShoes)
-    ?? shoeValue(shoesData.frontShoe) ?? shoeValue(shoesData.f) ?? false;
-  const backShoes = shoeValue(shoesData.back) ?? shoeValue(shoesData.backShoes)
-    ?? shoeValue(shoesData.backShoe) ?? shoeValue(shoesData.b) ?? false;
+  const shoesReported = shoeValue(shoesData.reported);
+  const frontShoes = shoesReported === false ? undefined : shoeValue(shoesData.front) ?? shoeValue(shoesData.frontShoes)
+    ?? shoeValue(shoesData.frontShoe) ?? shoeValue(shoesData.f);
+  const backShoes = shoesReported === false ? undefined : shoeValue(shoesData.back) ?? shoeValue(shoesData.backShoes)
+    ?? shoeValue(shoesData.backShoe) ?? shoeValue(shoesData.b);
 
   // Native ATG change flags — true when shoe state differs from previous start
-  const frontChanged = typeof shoesData.front === 'object' ? Boolean(shoesData.front?.changed) : undefined;
-  const backChanged = typeof shoesData.back === 'object' ? Boolean(shoesData.back?.changed) : undefined;
-  const shoesReported = shoesData.reported !== undefined ? Boolean(shoesData.reported) : undefined;
+  const frontChanged = shoesReported === false ? undefined : shoeValue(shoesData.front?.changed);
+  const backChanged = shoesReported === false ? undefined : shoeValue(shoesData.back?.changed);
 
   // Market signals from start-level pools (present live and on completed games).
   // vinnare odds arrive ×100 (866 = 8.66); betDistribution ×100 (2432 = 24.32%).
@@ -471,7 +477,8 @@ const extractHorseData = (start: any, raceId: string, raceDate: string): V75Hors
   const betDistribution = markingPool ? markingPool.betDistribution / 100 : undefined;
 
   // Sulky extraction
-  let sulkyType = 'VA'; // Default to Vanlig (normal)
+  let sulkyType = '';
+  const sulkyReported = shoeValue((start.sulky ?? start.horse?.sulky ?? start.equipment?.sulky)?.reported);
 
   const extractSafeString = (value: any): string | null => {
     if (value === null || value === undefined) return null;
@@ -499,7 +506,7 @@ const extractHorseData = (start: any, raceId: string, raceDate: string): V75Hors
     start.equipment?.sulky?.name
   ];
 
-  for (const val of sulkyPaths) {
+  for (const val of sulkyReported === false ? [] : sulkyPaths) {
     const extracted = extractSafeString(val);
     if (extracted) {
       sulkyType = extracted;
@@ -533,9 +540,9 @@ const extractHorseData = (start: any, raceId: string, raceDate: string): V75Hors
   const rawTotalEarnings = horseLifeStats.earnings ?? horseLifeStats.totalEarnings;
   const rawTotalStarts = horseLifeStats.starts ?? horseLifeStats.totalStarts;
   const hasEarningsData = Number.isFinite(rawTotalEarnings) && Number.isFinite(rawTotalStarts);
-  const earningsPerStart = hasEarningsData
+  const earningsPerStart = finiteNumberOr(horseLifeStats.earningsPerStart, hasEarningsData
     ? calculateEarningsPerStart(rawTotalEarnings, rawTotalStarts)
-    : 300000;
+    : 300000);
 
   const horseId = start.horse?.id ?? start.horse?.horseId ?? 0;
   const startNumber = start.number ?? start.postPosition ?? 0;
@@ -546,6 +553,7 @@ const extractHorseData = (start: any, raceId: string, raceDate: string): V75Hors
     horseId,
     name: start.horse?.name || 'Unknown Horse',
     startNumber,
+    scratched: start.scratched === true,
     postPosition,
     distance: start.distance || 0,
     driver: {
@@ -570,6 +578,7 @@ const extractHorseData = (start: any, raceId: string, raceDate: string): V75Hors
     },
     sulky: {
       type: sulkyType,
+      reported: sulkyReported,
     },
     liveOdds,
     betDistribution,

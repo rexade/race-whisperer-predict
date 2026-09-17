@@ -58,6 +58,7 @@ export function computeDriverRatings(dataset: CalibrationDataset): Map<string, n
     for (const race of dateData.races) {
       const horses: any[] = race.raceData?.horses ?? [];
       for (const horse of horses) {
+        if (horse.scratched === true) continue;
         const fn = horse.driver?.firstName ?? '';
         const ln = horse.driver?.lastName  ?? '';
         const name = normalizeName(fn, ln);

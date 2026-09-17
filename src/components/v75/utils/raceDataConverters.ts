@@ -15,6 +15,12 @@ export const convertV75ToEnhancedRaceData = (v75Race: V75RaceData): EnhancedRace
     horseId: horse.horseId,
     name: extractHorseNameAsString(horse.name),
     startNumber: horse.startNumber,
+    scratched: horse.scratched,
+    age: horse.age,
+    birthYear: horse.birthYear,
+    sex: horse.sex,
+    liveOdds: horse.liveOdds,
+    betDistribution: horse.betDistribution,
     postPosition: horse.postPosition,
     distance: horse.distance,
     startMethod: v75Race.startMethod,
@@ -38,11 +44,10 @@ export const convertV75ToEnhancedRaceData = (v75Race: V75RaceData): EnhancedRace
       earningsPerStart: horse.statistics.earningsPerStart
     },
     shoes: {
-      front: horse.shoes.front,
-      back: horse.shoes.back
+      ...horse.shoes
     },
     sulky: {
-      type: horse.sulky.type
+      ...horse.sulky
     },
     homeTrack: horse.homeTrack
   }));
@@ -88,6 +93,12 @@ export const convertEnhancedToV75RaceData = (enhancedRace: EnhancedRaceData): V7
       horseId: horse.horseId,
       name: horse.name,
       startNumber: horse.startNumber ?? horse.postPosition,
+      scratched: horse.scratched,
+      age: horse.age,
+      birthYear: horse.birthYear,
+      sex: horse.sex,
+      liveOdds: horse.liveOdds,
+      betDistribution: horse.betDistribution,
       postPosition: horse.postPosition,
       distance: horse.distance,
       driver: {
@@ -110,11 +121,10 @@ export const convertEnhancedToV75RaceData = (enhancedRace: EnhancedRaceData): V7
         earningsPerStart: horse.statistics.earningsPerStart
       },
       shoes: {
-        front: horse.shoes.front,
-        back: horse.shoes.back
+        ...horse.shoes
       },
       sulky: {
-        type: horse.sulky.type
+        ...horse.sulky
       },
       homeTrack: horse.homeTrack
     }))

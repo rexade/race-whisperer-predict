@@ -55,15 +55,23 @@ describe('processHistoricalRecords temporal cutoff', () => {
 
   it('derives odds and gallop metadata only from starts before the cutoff', () => {
     const result = processHistoricalRecords([
-      record('past', '2026-04-20', 2),
-      record('same-day', '2026-05-01', 50, { galloped: true }),
-      record('future', '2026-05-05', 100, { galloped: true }),
+      record('past', '2026-04-20', 200),
+      record('same-day', '2026-05-01', 5000, { galloped: true }),
+      record('future', '2026-05-05', 10000, { galloped: true }),
     ], 'Odds Horse', '2026-05-01');
 
     expect(result.records.map(r => r.race.id)).toEqual(['past']);
     expect(result.metadata.averageHistoricalOdds).toBe(2);
     expect(result.metadata.lastOdds).toBe(2);
     expect(result.metadata.gallopDates).toEqual([]);
+  });
+
+  it('converts raw historical odds to decimal exactly once without mutating the source', () => {
+    const records = [record('older', '2026-04-01', 400), record('latest', '2026-04-20', 600)];
+    const result = processHistoricalRecords(records, 'H', '2026-05-01');
+    expect(result.metadata.averageHistoricalOdds).toBe(5);
+    expect(result.metadata.lastOdds).toBe(6);
+    expect(records.map(r => r.odds)).toEqual([400, 600]);
   });
 });
 
