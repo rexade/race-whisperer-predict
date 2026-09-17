@@ -396,7 +396,8 @@ export const fetchRaceDataForGame = async (
     log.warn('Game pools fetch failed — liveOdds/betDistribution unavailable for this game');
   }
 
-  return v75Races.sort((a, b) => a.raceNumber - b.raceNumber);
+  // Preserve ATG's leg order; race numbers belong to each track on multi-track cards.
+  return v75Races;
 };
 
 

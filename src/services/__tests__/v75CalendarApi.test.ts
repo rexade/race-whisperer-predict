@@ -227,6 +227,34 @@ describe('v75CalendarApi contracts', () => {
     expect(extractHorseData(start, 'race-1', '2024-03-02').scratched).toBe(false);
   });
 
+  it('preserves V86 leg order across tracks even when fetches finish out of order', async () => {
+    const raceIds = [
+      '2026-09-09_7_8', '2026-09-09_5_7',
+      '2026-09-09_7_9', '2026-09-09_5_8',
+      '2026-09-09_7_10', '2026-09-09_5_9',
+      '2026-09-09_7_11', '2026-09-09_5_10',
+    ];
+    const numbers = [8, 7, 9, 8, 10, 9, 11, 10];
+    const complete = new Map<string, () => void>();
+    vi.mocked(fetchRaceById).mockImplementation(raceId => new Promise(resolve => {
+      const index = raceIds.indexOf(raceId);
+      complete.set(raceId, () => resolve({
+        ...racePayload(raceId),
+        number: numbers[index],
+        track: { name: index % 2 === 0 ? 'Track A' : 'Track B' },
+      }));
+    }));
+
+    const pending = fetchRaceDataForGame('2026-09-09', {
+      ...gameInfo, gameId: 'V86_2026-09-09_7_8', raceIds,
+    }, 'V86');
+    for (const raceId of [...raceIds].reverse()) complete.get(raceId)!();
+    const races = await pending;
+
+    expect(races.map(race => race.raceId)).toEqual(raceIds);
+    expect(races.map(race => race.raceNumber)).toEqual(numbers);
+  });
+
   it('rejects an incomplete race card instead of returning fulfilled races', async () => {
     const incompleteInfo = { ...gameInfo, raceIds: ['race-1', 'race-2'] };
     vi.mocked(fetchRaceById)

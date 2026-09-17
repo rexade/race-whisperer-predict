@@ -1,0 +1,12 @@
+{
+  "extends": "../tsconfig.app.json",
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": ["node", "vite/client"]
+  },
+  "include": [
+    "fetch-v86-source.ts", "collect-v86-history.ts",
+    "__tests__/fetch-v86-source.test.ts", "__tests__/collect-v86-history.test.ts"
+  ]
+}

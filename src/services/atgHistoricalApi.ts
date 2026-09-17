@@ -24,7 +24,7 @@ export interface ATGHistoricalRecord {
   };
   start: {
     distance: number;
-    postPosition: number;
+    postPosition?: number;
   };
   galloped?: boolean;
   disqualified?: boolean;
@@ -88,6 +88,7 @@ export interface InvalidCandidate {
   normalizedTime: { minutes: number; seconds: number; tenths: number };
   dropReason?: string;
   source?: string;
+  extended?: boolean;
 }
 
 export interface HistoricalProcessingResult {
@@ -186,7 +187,8 @@ export const processHistoricalRecords = (
             tenths: (record.kmTime as any).tenths ?? 0,
           },
           dropReason: reason,
-          source
+          source,
+          ...((record as any).meta?.extended === true ? { extended: true } : {}),
         });
       }
     };
@@ -308,7 +310,8 @@ export const processHistoricalRecords = (
         return false;
       }
       
-      // Check required fields (relax for statistics records)
+      // Historical gate is optional: time normalization needs distance and start method,
+      // while position-specific features ignore records with an unknown gate.
       const hasStartMethod = record.race?.startMethod || (record as any).meta?.startMethod;
       const hasDistance = record.start?.distance || distanceCategoryToMeters((record as any).meta?.distance);
       
@@ -316,8 +319,7 @@ export const processHistoricalRecords = (
         ? hasStartMethod && hasDistance // Aggregate records need less
         : record.start?.distance && 
           record.race?.startMethod && 
-          record.track?.name &&
-          record.start?.postPosition;
+          record.track?.name;
         
       if (!hasRequiredFields) {
         filteringStats.missingFields++;

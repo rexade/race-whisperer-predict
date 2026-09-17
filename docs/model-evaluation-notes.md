@@ -2,6 +2,10 @@
 
 This repo keeps model claims as evidence, not as production defaults.
 
+The current replacement requirement is the [39% first-choice win floor](model-acceptance-2026-09-17.md)
+plus strict improvement over both DEFAULT and V44 on identical complete races.
+The older experiment notes below do not override that requirement.
+
 ## Preserved Evidence
 
 - `reports/mae-auto-2026-04-25.json`

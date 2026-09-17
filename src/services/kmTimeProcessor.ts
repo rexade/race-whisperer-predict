@@ -3,12 +3,20 @@ import { HorseRawKmTime } from './types/kmTimeTypes';
 import { processHorseKmTimes } from './horseProcessing';
 import { fetchHorseHistoricalData, processHistoricalRecords, ATGHistoricalRecord, type CutoffMode } from './atgHistoricalApi';
 import { DataValidator } from './debugging/dataValidator';
-import { collectHorseRecordCandidates, distanceCategoryToMeters, getSourceConfidenceMultiplier } from './utils/recordsFallback';
+import { collectHorseRecordCandidates, distanceCategoryToMeters, getSourceConfidenceMultiplier, isAggregateRecordSource } from './utils/recordsFallback';
 import { toSeconds, secondsToKmParts } from './utils/robustTimeConversion';
 import { fetchExtendedRaceData, extractRecordsFromExtended, logExtendedFallbackUsage, getExtendedConfidenceMultiplier } from './utils/extendedFallbackHandler';
 import { isZeroTime } from './utils/kmTimeUtils';
 import { makeHorseKey } from './horseIdentity';
 import { log } from '@/lib/logger';
+import { mergeHistoricalRecords } from './utils/mergeHistoricalRecords';
+
+function sameHistoryHorse(expected: { id?: number; name?: string }, actual?: { id?: number; name?: string }): boolean {
+  if (!actual) return false;
+  if ((expected.id ?? 0) > 0 && (actual.id ?? 0) > 0) return expected.id === actual.id;
+  const name = (value?: string) => value?.normalize('NFC').trim().replace(/\s+/g, ' ').toLocaleLowerCase('sv');
+  return !!name(expected.name) && name(expected.name) === name(actual.name);
+}
 
 export const calculateRawKmTimesForRaceWithId = async (
   raceId: string,
@@ -26,18 +34,28 @@ export const calculateRawKmTimesForRaceWithId = async (
 
   log.debug(`Calculating RAW KM times for race ${raceId} with ${starts.length} horses`);
 
-  // Fetch extended race data once for all horses (3rd tier fallback)
+  // Both endpoints carry real past starts. Fetch the shared channel once per field.
   let extendedRaceData: Awaited<ReturnType<typeof fetchExtendedRaceData>> = null;
-  let extendedDataFetched = false;
+  if (starts.length) {
+    try { extendedRaceData = await fetchExtendedRaceData(raceId); }
+    catch (error) { log.warn(`[KmTimeProcessor] Extended history unavailable for ${raceId}`, error); }
+  }
+  const extendedIdentity = (extendedRaceData as any)?.id ?? (extendedRaceData as any)?.raceId;
+  if (extendedRaceData && (!Array.isArray(extendedRaceData.starts)
+    || (extendedIdentity != null && extendedIdentity !== raceId))) {
+    log.warn(`[KmTimeProcessor] Rejected extended race identity mismatch for ${raceId}`);
+    extendedRaceData = null;
+  }
 
   for (let i = 0; i < starts.length; i++) {
     const start = starts[i];
     const startNumber = start.number ?? start.postPosition ?? 0;
     const postPosition = start.postPosition ?? startNumber;
-    const matchesExtendedStart = (candidate: any): boolean =>
-      (start.horse?.id > 0 && candidate.horse?.id === start.horse.id)
-      || candidate.number === startNumber
-      || (candidate.number == null && candidate.postPosition === postPosition);
+    const extendedMatches = extendedRaceData?.starts?.filter(candidate =>
+      (candidate.number != null ? candidate.number === startNumber
+        : start.horse?.id > 0 && candidate.horse?.id === start.horse.id)
+      && sameHistoryHorse(start.horse, candidate.horse)) ?? [];
+    const extendedHorse = extendedMatches.length === 1 ? extendedMatches[0].horse : undefined;
     progressCallback?.(i + 1, starts.length);
 
     try {
@@ -59,6 +77,12 @@ export const calculateRawKmTimesForRaceWithId = async (
       } catch (error) {
         log.warn(`[KmTimeProcessor] Detail history unavailable for ${horseName}; trying the existing extended fallback`, error);
       }
+      if (historicalData && (!sameHistoryHorse(start.horse, historicalData.horse)
+        || ((historicalData as any).raceId != null && (historicalData as any).raceId !== raceId)
+        || ((historicalData as any).startNumber != null && (historicalData as any).startNumber !== startNumber))) {
+        log.warn(`[KmTimeProcessor] Rejected detail history identity mismatch for ${horseName}`);
+        historicalData = null;
+      }
 
       log.debug(`[KmTimeProcessor] Historical data fetch result for ${horseName}:`, {
         hasData: !!historicalData,
@@ -68,17 +92,13 @@ export const calculateRawKmTimesForRaceWithId = async (
         recordsCount: historicalData?.horse?.results?.records?.length || 0
       });
 
-      // ❶ Primary source is detail.horse.results.records. Statistics, extended,
-      // and record-best data are emergency coverage only if detail records produce
-      // no usable prior finished starts.
+      // Real dated starts from both channels precede aggregate emergency fallbacks.
       const collected = collectHorseRecordCandidates(historicalData?.horse);
-      const primaryRecords = (historicalData?.horse?.results?.records ?? []).map((record: any) => ({
-        ...record,
-        meta: { ...(record.meta ?? {}), source: 'results' as const },
-      }));
+      const primaryRecords = historicalData?.horse?.results?.records ?? [];
+      const extendedRecords = extendedHorse?.results?.records ?? [];
       const emergencyRecords = collected.records.filter(record => record.meta?.source !== 'results');
-      let records = primaryRecords;
-      const invalidCandidates: Array<{ normalizedTime: { minutes: number; seconds: number; tenths: number }; dropReason?: string; source?: string }> = [];
+      let records = mergeHistoricalRecords(primaryRecords, extendedRecords);
+      const invalidCandidates: Array<{ normalizedTime: { minutes: number; seconds: number; tenths: number }; dropReason?: string; source?: string; extended?: boolean }> = [];
       let usingStatisticsFallback = false;
       let usingExtendedFallback = false;
       let perHorseWarning: { type: 'invalid-record'; message: string; reason: string } | undefined;
@@ -88,30 +108,14 @@ export const calculateRawKmTimesForRaceWithId = async (
         log.debug(`[KmTimeProcessor] Candidate records for ${horseName}: primaryResults=${primaryRecords.length}, emergencyStats=${collected.counts.statistics}, bestRecord=${collected.counts.bestRecord}`);
       }
 
-      // ❷ If still nothing, try extended API fallback (last resort)
-      if ((!records || records.length === 0) && emergencyRecords.length === 0) {
-        if (!extendedDataFetched) {
-          log.debug(`[KmTimeProcessor] No data from primary/statistics sources, fetching extended race data...`);
-          extendedRaceData = await fetchExtendedRaceData(raceId);
-          extendedDataFetched = true;
-        }
-
-        // Guard against nullish extended payloads
-        if (extendedRaceData?.starts?.length) {
-          const extendedHorse = extendedRaceData.starts.find(matchesExtendedStart)?.horse;
-          if (extendedHorse) {
-            log.debug(`[KmTimeProcessor] Trying extended API fallback for ${horseName}...`);
-            const extendedRecords = extractRecordsFromExtended(extendedHorse, true);
-
-            if (extendedRecords.length > 0) {
-              log.debug(`[KmTimeProcessor] Extended fallback successful for ${horseName}: ${extendedRecords.length} records found`);
-              records = extendedRecords as any;
-              usingExtendedFallback = true;
-              usingStatisticsFallback = true;
-
-              logExtendedFallbackUsage(horseId, horseName, extendedRecords);
-            }
-          }
+      // Undated extended records remain emergency-only, never mixed into real history.
+      if (records.length === 0 && emergencyRecords.length === 0 && extendedHorse) {
+        const fallbackRecords = extractRecordsFromExtended(extendedHorse, true);
+        if (fallbackRecords.length > 0) {
+          records = fallbackRecords as ATGHistoricalRecord[];
+          usingExtendedFallback = true;
+          usingStatisticsFallback = true;
+          logExtendedFallbackUsage(horseId, horseName, fallbackRecords);
         }
       }
 
@@ -121,7 +125,7 @@ export const calculateRawKmTimesForRaceWithId = async (
         log.debug(`[KmTimeProcessor] Data check: historicalData=${!!historicalData}, horse=${!!historicalData?.horse}, results=${!!historicalData?.horse?.results}, records=${!!historicalData?.horse?.results?.records}`);
         log.debug(`[KmTimeProcessor] Records length: ${historicalData?.horse?.results?.records?.length || 0}`);
         log.debug(`[KmTimeProcessor] Statistics fallback attempted: ${emergencyRecords.length > 0 ? 'available' : 'none'}`);
-        log.debug(`[KmTimeProcessor] Extended fallback attempted: ${extendedDataFetched ? 'yes' : 'no'}`);
+        log.debug(`[KmTimeProcessor] Extended history checked: yes`);
         log.debug(`[KmTimeProcessor] This horse will get zero time and be excluded from analysis`);
 
         rawKmTimes.push({
@@ -155,7 +159,7 @@ export const calculateRawKmTimesForRaceWithId = async (
       if (validRecords.length === 0 && !usingExtendedFallback && emergencyRecords.length > 0) {
         log.debug(`[KmTimeProcessor] No usable detail result records for ${horseName}; trying emergency statistics/record fallback (${emergencyRecords.length} candidates)`);
         usingStatisticsFallback = true;
-        records = emergencyRecords;
+        records = emergencyRecords as ATGHistoricalRecord[];
         rawRecords = records;
         const fallbackValidationResults = rawRecords.map((record, index) =>
           DataValidator.validateHistoricalRecord(record, index)
@@ -166,29 +170,17 @@ export const calculateRawKmTimesForRaceWithId = async (
         invalidCandidates.push(...processingResult.invalidCandidates);
       }
 
-      if (validRecords.length === 0 && !usingExtendedFallback) {
-        if (!extendedDataFetched) {
-          log.debug(`[KmTimeProcessor] No usable primary/emergency data, fetching extended race data...`);
-          extendedRaceData = await fetchExtendedRaceData(raceId);
-          extendedDataFetched = true;
-        }
-
-        if (extendedRaceData?.starts?.length) {
-          const extendedHorse = extendedRaceData.starts.find(matchesExtendedStart)?.horse;
-          if (extendedHorse) {
-            const extendedRecords = extractRecordsFromExtended(extendedHorse, true);
-            if (extendedRecords.length > 0) {
-              log.debug(`[KmTimeProcessor] Extended emergency fallback successful for ${horseName}: ${extendedRecords.length} records found`);
-              usingExtendedFallback = true;
-              usingStatisticsFallback = true;
-              records = extendedRecords as any;
-              rawRecords = records;
-              processingResult = processHistoricalRecords(records, horseName, raceDateCutoff, cutoffMode);
-              validRecords = processingResult.records;
-              invalidCandidates.push(...processingResult.invalidCandidates);
-              logExtendedFallbackUsage(horseId, horseName, extendedRecords);
-            }
-          }
+      if (validRecords.length === 0 && !usingExtendedFallback && extendedHorse && extendedRecords.length === 0) {
+        const fallbackRecords = extractRecordsFromExtended(extendedHorse, true);
+        if (fallbackRecords.length > 0) {
+          usingExtendedFallback = true;
+          usingStatisticsFallback = true;
+          records = fallbackRecords as ATGHistoricalRecord[];
+          rawRecords = records;
+          processingResult = processHistoricalRecords(records, horseName, raceDateCutoff, cutoffMode);
+          validRecords = processingResult.records;
+          invalidCandidates.push(...processingResult.invalidCandidates);
+          logExtendedFallbackUsage(horseId, horseName, fallbackRecords);
         }
       }
 
@@ -227,9 +219,12 @@ export const calculateRawKmTimesForRaceWithId = async (
         // primary detail ('results') time that was merely dropped — not a statistics or
         // extended fallback. Derive the flags from the chosen candidate's own source
         // instead of assuming statistics.
-        const invalidIsExtended = bestInvalid.source === 'extended' || bestInvalid.source === 'extended-last';
+        const invalidIsExtended = bestInvalid.extended === true
+          || bestInvalid.source === 'extended' || bestInvalid.source === 'extended-last'
+          || bestInvalid.source?.startsWith('extended-') === true;
         const invalidIsResults = !bestInvalid.source || bestInvalid.source === 'results';
-        const invalidUsedStatistics = !invalidIsExtended && !invalidIsResults;
+        const invalidUsedStatistics = isAggregateRecordSource(bestInvalid.source)
+          || (!invalidIsExtended && !invalidIsResults);
         usingStatisticsFallback = invalidUsedStatistics;
         const WARNING_CONFIDENCE = 0.4;
         const warningMessage = bestInvalid.dropReason
@@ -266,14 +261,7 @@ export const calculateRawKmTimesForRaceWithId = async (
       // forward, where nothing after the cutoff has happened yet.
       const allTimeRecordIsUsable = !raceDateCutoff || cutoffMode === 'live';
       if (validRecords.length === 0 && !fallbackEligibleInvalidCandidates.length && allTimeRecordIsUsable) {
-        if (!extendedDataFetched) {
-          log.debug(`[KmTimeProcessor] No data anywhere, fetching extended race data for single record...`);
-          extendedRaceData = await fetchExtendedRaceData(raceId);
-          extendedDataFetched = true;
-        }
-
-        if (extendedRaceData?.starts?.length) {
-          const extendedHorse = extendedRaceData.starts.find(matchesExtendedStart)?.horse;
+        if (extendedHorse) {
           const rt = extendedHorse?.record?.time;
 
           if (rt
@@ -315,9 +303,11 @@ export const calculateRawKmTimesForRaceWithId = async (
         }
       }
 
-      // Calculate combined confidence multiplier (most conservative, apply once)
-      const sourceConfidenceMultiplier = getSourceConfidenceMultiplier(records as any);
-      const extendedConfidenceMultiplier = getExtendedConfidenceMultiplier(records as any);
+      usingExtendedFallback = validRecords.some(record => (record as any).meta?.extended === true);
+      usingStatisticsFallback = validRecords.some(record => isAggregateRecordSource((record as any).meta?.source));
+      // Confidence depends on selected records, not unused or duplicate candidates.
+      const sourceConfidenceMultiplier = getSourceConfidenceMultiplier(validRecords as any);
+      const extendedConfidenceMultiplier = getExtendedConfidenceMultiplier(validRecords as any);
       const baseConfidence = Math.min(sourceConfidenceMultiplier, extendedConfidenceMultiplier || 1);
 
       const combinedConfidence = pendingConfidenceOverride !== undefined
@@ -326,8 +316,8 @@ export const calculateRawKmTimesForRaceWithId = async (
 
       const metadata = {
         ...processingResult.metadata,
-        usingStatisticsFallback: usingStatisticsFallback || usingExtendedFallback,
-        dataSource: (usingStatisticsFallback || usingExtendedFallback) ? 'fallback' as const : processingResult.metadata.dataSource,
+        usingStatisticsFallback,
+        dataSource: usingStatisticsFallback ? 'fallback' as const : processingResult.metadata.dataSource,
         confidenceMultiplier: combinedConfidence
       };
 
@@ -348,13 +338,14 @@ export const calculateRawKmTimesForRaceWithId = async (
 
       const historicalRaces = validRecords.map(record => ({
         raceId: record.race.id,
+        raceNumber: (record.race as any).number as number | undefined,
         date: record.date,
         distance: record.start?.distance ?? distanceCategoryToMeters((record as any).meta?.distance) ?? 2140,
         startMethod: record.race?.startMethod ?? (record as any).meta?.startMethod ?? 'auto',
         track: record.track?.name ?? 'Unknown',
         kmTime: record.kmTime as { minutes: number; seconds: number; tenths: number },
         finishOrder: parseInt(record.place ?? '0', 10) || 0,
-        postPosition: record.start?.postPosition ?? 1,
+        postPosition: record.start?.postPosition,
         galloped: record.galloped || false,
         disqualified: record.disqualified || false,
         meta: (record as any).meta,
@@ -369,7 +360,7 @@ export const calculateRawKmTimesForRaceWithId = async (
         metadata
       );
       horseRawKmTime.horseKey = horseKey;
-      horseRawKmTime.usedStatisticsFallback = usingStatisticsFallback || usingExtendedFallback;
+      horseRawKmTime.usedStatisticsFallback = usingStatisticsFallback;
       horseRawKmTime.usedExtendedFallback = usingExtendedFallback;
 
       // processHorseKmTimes receives validRecords with galloped races removed.
@@ -392,9 +383,9 @@ export const calculateRawKmTimesForRaceWithId = async (
       const chainParts: string[] = [];
       const primaryCount = historicalData?.horse?.results?.records?.length ?? 0;
       chainParts.push(`records(${primaryCount})`);
-      if (usingStatisticsFallback && !usingExtendedFallback) chainParts.push('stats→used');
-      else if (usingExtendedFallback) chainParts.push('extended→used');
-      else if (primaryCount > 0) chainParts.push('→used');
+      chainParts.push(`extended(${extendedRecords.length})`);
+      if (usingStatisticsFallback) chainParts.push('stats→used');
+      else if (validRecords.length) chainParts.push('results→used');
       horseRawKmTime.dataSourceChain = chainParts.join('→');
 
       log.debug(`[KmTimeProcessor] processHorseKmTimes result for ${horseName}:`, {

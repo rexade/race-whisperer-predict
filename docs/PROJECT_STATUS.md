@@ -6,6 +6,9 @@ Updated 2026-09-17.
 
 - Factory model: V43. Browser-saved settings may select a different model.
 - V44: explicitly selectable experimental joint-calibration preset, not a replacement factory default. See [model identity and evidence](v44-joint-2026-09-15.md).
+- Ranking-model replacements must satisfy the [39% acceptance floor](model-acceptance-2026-09-17.md)
+  and strictly beat both DEFAULT and V44 on the same complete evaluation races.
+  Passing the offline screen alone is not release approval or a future guarantee.
 - Coupon planner: exact rectangular prefix allocation at the selected budget and supported stake. See [optimizer](coupon-optimizer-2026-09-16.md).
 - Corrected source extraction: preserves scratches, genuine zeros, unknown equipment and consistent units. See [data repairs](dataset-repair-2026-09-15.md).
 - Shared coupon settings drive the results and Excel export. See [UI verification](ui-polish-2026-09-16.md) and [Excel verification](excel-export-2026-09-16.md).
@@ -15,11 +18,24 @@ Updated 2026-09-17.
 - Exact V44 V85 predictions use a separate [probability calibration](v44-probability-calibration-2026-09-17.md).
   Historical probability scores improved slightly; higher full-card hit rates
   are not established. Old reports predate the display-estimate exclusion.
+- Multi-track games preserve ATG's official leg order, not each track's race-number
+  order. See [recent saved-prediction review](recent-round-review-2026-09-17.md);
+  those original exports lack model identity and do not establish V44 live results.
+- Historical filtering accepts unknown past post positions and combines ATG detail
+  and extended results with identity checks and deduplication. The frozen V86
+  comparison has full dated-history coverage and V44 176/432 top-1 hits (40.74%);
+  fixed-cohort top-3 slightly declines and the V85 history effect is not measured.
+  See [implementation and limits](history-channel-fix-2026-09-17.md).
 
 ## Offline only
 
 Scripts and dated reports document experiments; they are not enabled app strategies.
 
+- [V86 annual data collection](v86-data-collection-2026-09-17.md): official sources for
+  2025-09-17 through 2026-09-16; retrospective inputs, not saved live predictions.
+- [History/source investigation](history-source-investigation-2026-09-17.md): all
+  V86 starts have prior raw races. Its initial shadow experiment is followed by
+  the implemented repair and frozen comparison linked above.
 - [A/B/C and independent row selection](abc-coupon-2026-09-17.md): exploratory historical comparison only; no production integration.
 - [Joint calibration](joint-calibration-2026-09-15.md), [weight signals](weight-signals-2026-09-15.md), [margin experiment](margin-experiment-2026-09-16.md).
 - [Coupon audit](coupon-audit-2026-09-15.md) and [coupon diagnostics](coupon-diagnostics-2026-09-16.md).

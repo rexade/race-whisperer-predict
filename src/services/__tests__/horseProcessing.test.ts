@@ -154,3 +154,66 @@ describe('processHorseKmTimes — gallopDates', () => {
     expect(result.gallopDates).toHaveLength(0);
   });
 });
+
+describe('processHorseKmTimes optional historical post position', () => {
+  it('normalizes and averages genuine times identically when historical gates are unknown', async () => {
+    const known = [
+      baseRace({ date: '2026-01-10', raceId: 'r1', distance: 1640, kmTime: { minutes: 1, seconds: 14, tenths: 0 } }),
+      baseRace({ date: '2026-01-05', raceId: 'r2', startMethod: 'volte', kmTime: { minutes: 1, seconds: 16, tenths: 0 } }),
+    ];
+    const unknown = known.map(({ postPosition: _postPosition, ...race }) => race);
+    const before = structuredClone(unknown);
+    const knownResult = await processHorseKmTimes(1, 'Known Gates', known);
+    const unknownResult = await processHorseKmTimes(1, 'Unknown Gates', unknown);
+
+    expect(unknownResult.validTimesCount).toBe(2);
+    expect(unknownResult.rawBestTime).toEqual(knownResult.rawBestTime);
+    expect(unknownResult.bestRecordTime).toEqual(knownResult.bestRecordTime);
+    expect(unknownResult.confidenceMultiplier).toBe(1);
+    expect(unknownResult.allTimes.map(item => item.postPosition)).toEqual([undefined, undefined]);
+    expect(unknown).toEqual(before);
+    expect(unknown.every(item => !('postPosition' in item))).toBe(true);
+  });
+
+  it('preserves known gates in a mixture of known and unknown historical positions', async () => {
+    const result = await processHorseKmTimes(1, 'Mixed Gates', [
+      baseRace({ date: '2026-01-10', raceId: 'r1', postPosition: undefined }),
+      baseRace({ date: '2026-01-05', raceId: 'r2', postPosition: 8 }),
+    ]);
+
+    expect(result.allTimes.map(item => item.postPosition)).toEqual([undefined, 8]);
+  });
+
+  it('preserves observed history channels without sharing the input provenance array', async () => {
+    const historySources: Array<'detail' | 'extended'> = ['detail', 'extended'];
+    const historyConflicts = ['kmTime'];
+    const race = { ...baseRace(), meta: { source: 'results', historySources, historyConflicts } };
+    const result = await processHorseKmTimes(1, 'Combined History', [race]);
+
+    expect(result.allTimes[0].historySources).toEqual(['detail', 'extended']);
+    expect(result.allTimes[0].historySources).not.toBe(historySources);
+    expect(historySources).toEqual(['detail', 'extended']);
+    expect(result.allTimes[0].historyConflicts).toEqual(['kmTime']);
+    expect(result.allTimes[0].historyConflicts).not.toBe(historyConflicts);
+  });
+
+  it('keeps ID-less heats on the same date when race numbers differ', async () => {
+    const result = await processHorseKmTimes(101, 'Two Heats', [
+      baseRace({ date: '2026-01-10', raceId: '', raceNumber: 1 }),
+      baseRace({ date: '2026-01-10', raceId: '', raceNumber: 8 }),
+    ]);
+    expect(result.validTimesCount).toBe(2);
+    expect(result.allTimes.map(time => time.raceNumber)).toEqual([1, 8]);
+  });
+
+  it('keeps ID-less performances on different dates even when their times are identical', async () => {
+    const result = await processHorseKmTimes(1, 'Unidentified Prior Races', [
+      baseRace({ date: '2026-01-10', raceId: '' }),
+      baseRace({ date: '2026-01-05', raceId: '' }),
+    ]);
+
+    expect(result.validTimesCount).toBe(2);
+    expect(result.allTimes.map(item => item.raceDate)).toEqual(['2026-01-10', '2026-01-05']);
+    expect(result.allTimes.every(item => item.raceId === '')).toBe(true);
+  });
+});

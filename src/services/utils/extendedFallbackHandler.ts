@@ -5,7 +5,7 @@ import { log } from '@/lib/logger';
  * Extended race endpoint structure for fallback data extraction
  */
 interface ExtendedHorseData {
-  id: number;
+  id?: number;
   name: string;
   record?: {
     code?: string;
@@ -40,6 +40,8 @@ interface ExtendedRaceStart {
 }
 
 interface ExtendedRaceData {
+  id?: string;
+  raceId?: string;
   starts: ExtendedRaceStart[];
   track?: {
     name: string;
@@ -47,8 +49,8 @@ interface ExtendedRaceData {
   distance?: number;
 }
 
-// Cache for extended race data (per race run)
-const extendedRaceCache = new Map<string, ExtendedRaceData | null>();
+const extendedRaceCache = new Map<string, { data: ExtendedRaceData; fetchedAt: number }>();
+const EXTENDED_CACHE_TTL_MS = 5 * 60 * 1000;
 
 /**
  * Fetch extended race data from ATG API as ultimate fallback
@@ -59,9 +61,9 @@ export async function fetchExtendedRaceData(
   raceId: string
 ): Promise<ExtendedRaceData | null> {
   // Check cache first
-  if (extendedRaceCache.has(raceId)) {
-    return extendedRaceCache.get(raceId) ?? null;
-  }
+  const cached = extendedRaceCache.get(raceId);
+  if (cached && Date.now() - cached.fetchedAt < EXTENDED_CACHE_TTL_MS) return cached.data;
+  extendedRaceCache.delete(raceId);
 
   try {
     const [date, track, raceNum] = raceId.split('_');
@@ -88,9 +90,14 @@ export async function fetchExtendedRaceData(
           if (response.ok) {
             log.debug(`[Extended Fallback] Success: ${url}`);
             const data = await response.json();
+            const identity = data?.id ?? data?.raceId;
+            if (!Array.isArray(data?.starts) || (identity != null && identity !== raceId)) {
+              log.warn(`[Extended Fallback] Invalid race payload for ${raceId}`);
+              continue;
+            }
             
             // Cache the result
-            extendedRaceCache.set(raceId, data);
+            extendedRaceCache.set(raceId, { data, fetchedAt: Date.now() });
             return data;
           }
           log.debug(`[Extended Fallback] ${url} -> ${response.status}`);
@@ -102,12 +109,11 @@ export async function fetchExtendedRaceData(
       }
     }
     
-    // Cache null result to avoid retry
-    extendedRaceCache.set(raceId, null);
+    // A temporary failure must not disable the channel for the rest of the session.
     return null;
   } catch (error) {
     log.warn('[Extended Fallback] Error fetching extended race data:', error);
-    extendedRaceCache.set(raceId, null);
+    extendedRaceCache.delete(raceId);
     return null;
   }
 }
@@ -137,7 +143,7 @@ export function extractRecordsFromExtended(
     }
     return horse.results.records.map(r => ({
       ...r,
-      meta: { source: 'results' as const, extended: true }
+      meta: { ...r.meta, source: 'results' as const, extended: true, historySources: ['extended'] }
     }));
   }
   
@@ -149,7 +155,7 @@ export function extractRecordsFromExtended(
     }
     records.push(...lifeRecords.map(r => ({
       ...r,
-      meta: { source: 'extended-statistics-life' }
+      meta: { source: 'extended-statistics-life', extended: true }
     })));
   }
   
@@ -162,7 +168,7 @@ export function extractRecordsFromExtended(
     }
     records.push(...yearRecords.map(r => ({
       ...r,
-      meta: { source: 'extended-statistics-years' }
+      meta: { source: 'extended-statistics-years', extended: true }
     })));
   }
   

@@ -224,7 +224,7 @@ describe('kmTimeProcessor', () => {
             expect(live[0].rawBestTime).toEqual(time);
             expect(live[0].validTimesCount).toBe(1);
             expect(live[0].usedStatisticsFallback).toBe(true);
-            expect(fetchExtendedRaceData).not.toHaveBeenCalled();
+            expect(fetchExtendedRaceData).toHaveBeenCalledTimes(1);
 
             vi.mocked(fetchHorseHistoricalData).mockResolvedValueOnce(payload);
             const historical = await calculateRawKmTimesForRaceWithId('test-secondary', starts, undefined, '2026-05-01', 'historical');

@@ -73,8 +73,20 @@ export function compareKmTimes(a: KmTime, b: KmTime): number {
 /**
  * Create a unique key for a race record (for deduplication)
  */
-export function createRecordKey(record: { raceId?: string; race?: { id?: string }; normalizedTime: KmTime }): string {
-  const raceId = record.raceId ?? record.race?.id ?? 'na';
+export function createRecordKey(record: {
+  raceId?: string;
+  raceDate?: string;
+  date?: string;
+  distance?: number;
+  startMethod?: string;
+  raceNumber?: number;
+  track?: string;
+  start?: { distance?: number };
+  race?: { id?: string; startMethod?: string; number?: number };
+  normalizedTime: KmTime;
+}): string {
+  const raceId = record.raceId || record.race?.id;
   const timeSec = kmTimeToSeconds(record.normalizedTime);
-  return `${raceId}|${timeSec.toFixed(1)}`;
+  if (raceId) return `${raceId}|${timeSec.toFixed(1)}`;
+  return `na|${record.raceDate ?? record.date ?? ''}|${record.track ?? ''}|${record.raceNumber ?? record.race?.number ?? ''}|${record.distance ?? record.start?.distance ?? ''}|${record.startMethod ?? record.race?.startMethod ?? ''}|${timeSec.toFixed(1)}`;
 }

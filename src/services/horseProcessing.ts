@@ -10,6 +10,7 @@ import { log } from '@/lib/logger';
 // Updated interface to match ATG API structure
 export interface ATGHistoricalRace {
   raceId: string;
+  raceNumber?: number;
   date: string;
   distance: number;
   startMethod: string;
@@ -20,7 +21,7 @@ export interface ATGHistoricalRace {
     tenths: number;
   };
   finishOrder: number;
-  postPosition: number;
+  postPosition?: number;
   galloped: boolean;
   disqualified: boolean;
 }
@@ -150,7 +151,11 @@ export const processHorseKmTimes = async (
         valid: true,
         outlier: outlierCheck.isOutlier ? outlierCheck.reason : undefined,
         raceId: race.raceId,
+        raceNumber: race.raceNumber,
+        track: race.track,
         rawTimeWindow: (race as any).meta?.rawTimeWindow,
+        historySources: (race as any).meta?.historySources?.slice(),
+        historyConflicts: (race as any).meta?.historyConflicts?.slice(),
       } as any);
 
       dropReasons.validProcessed++;

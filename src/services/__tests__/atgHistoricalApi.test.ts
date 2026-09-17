@@ -128,3 +128,117 @@ describe('processHistoricalRecords aggregate handling by cutoff mode', () => {
     expect(result.records).toEqual([]);
   });
 });
+
+describe('processHistoricalRecords optional historical post position', () => {
+  const withoutPost = (id: string, date: string, extra: Partial<ATGHistoricalRecord> = {}) => record(id, date, 200, {
+    start: { distance: 2140 },
+    ...extra,
+  });
+
+  it('keeps a dated timed prior start without inventing a historical gate', () => {
+    const input = withoutPost('foreign-race', '2026-04-20');
+    const before = structuredClone(input);
+    const result = processHistoricalRecords([input], 'Foreign Horse', '2026-05-01');
+
+    expect(result.records).toHaveLength(1);
+    expect(result.records[0].start.postPosition).toBeUndefined();
+    expect(result.invalidCandidates).toEqual([]);
+    expect(result.metadata.filteringStats.missingFields).toBe(0);
+    expect(input).toEqual(before);
+    expect(input.start).not.toHaveProperty('postPosition');
+  });
+
+  it('uses older genuine history when no timed record survives the recent window', () => {
+    const result = processHistoricalRecords([
+      withoutPost('old-clean', '2025-10-01'),
+      withoutPost('recent-untimed', '2026-04-20', { kmTime: { code: 'it' } }),
+    ], 'Returning Horse', '2026-05-01');
+
+    expect(result.records.map(item => item.race.id)).toEqual(['old-clean']);
+    expect(result.metadata.usedFallback).toBe(true);
+    expect(result.metadata.oldestRecordDate).toBe('2025-10-01');
+    expect(result.records[0].start.postPosition).toBeUndefined();
+  });
+
+  it('does not fill a partial recent window with older starts', () => {
+    const result = processHistoricalRecords([
+      withoutPost('old-clean', '2025-10-01'),
+      withoutPost('recent-clean', '2026-04-20'),
+    ], 'Recent Horse', '2026-05-01');
+
+    expect(result.records.map(item => item.race.id)).toEqual(['recent-clean']);
+    expect(result.metadata.usedFallback).toBe(false);
+  });
+
+  it.each(['', 'not-a-date', '2026-05-01', '2026-05-02'])('does not admit forbidden date %j even as an invalid-time fallback', date => {
+    const result = processHistoricalRecords([
+      withoutPost('forbidden-date', date, { galloped: true }),
+    ], 'Cutoff Horse', '2026-05-01');
+
+    expect(result.records).toEqual([]);
+    expect(result.invalidCandidates).toEqual([]);
+  });
+
+  it.each([
+    ['distance', { start: { distance: 0 } }],
+    ['startMethod', { race: { id: 'missing-method', startMethod: '' } }],
+    ['track', { track: { name: '' } }],
+  ] satisfies Array<[string, Partial<ATGHistoricalRecord>]>)('still rejects missing required %s', (_field, extra) => {
+    const result = processHistoricalRecords([withoutPost('missing-field', '2026-04-20', extra)], 'Incomplete Horse', '2026-05-01');
+
+    expect(result.records).toEqual([]);
+    expect(result.invalidCandidates).toEqual([expect.objectContaining({ dropReason: 'missing-fields' })]);
+  });
+
+  it.each([
+    ['galloped', { galloped: true }],
+    ['disqualified', { disqualified: true }],
+    ['invalid-place', { place: 'dq' }],
+  ] satisfies Array<[string, Partial<ATGHistoricalRecord>]>)('still excludes a %s start from valid time history', (reason, extra) => {
+    const result = processHistoricalRecords([withoutPost('unclean', '2026-04-20', extra)], 'Unclean Horse', '2026-05-01');
+
+    expect(result.records).toEqual([]);
+    expect(result.invalidCandidates[0].dropReason).toBe(reason);
+  });
+
+  it.each([
+    { code: 'it' },
+    { minutes: 0, seconds: 0, tenths: 0 },
+    { minutes: 1, seconds: Number.NaN, tenths: 0 },
+  ])('still excludes an absent or invalid numeric time %j', kmTime => {
+    const result = processHistoricalRecords([withoutPost('untimed', '2026-04-20', { kmTime })], 'Untimed Horse', '2026-05-01');
+
+    expect(result.records).toEqual([]);
+    expect(result.invalidCandidates).toEqual([]);
+  });
+
+  it('keeps extended provenance on rejected real results without changing their source kind', () => {
+    const extended = {
+      ...withoutPost('extended-gallop', '2026-04-20', { galloped: true }),
+      meta: { source: 'results', extended: true },
+    };
+    const result = processHistoricalRecords([extended], 'Extended Horse', '2026-05-01');
+
+    expect(result.invalidCandidates).toEqual([expect.objectContaining({
+      source: 'results', extended: true, dropReason: 'galloped',
+    })]);
+  });
+
+  it('does not mislabel a primary rejected result as extended', () => {
+    const result = processHistoricalRecords([
+      withoutPost('primary-gallop', '2026-04-20', { galloped: true }),
+    ], 'Primary Horse', '2026-05-01');
+
+    expect(result.invalidCandidates[0].source).toBe('results');
+    expect(result.invalidCandidates[0].extended).toBeUndefined();
+  });
+
+  it('does not expand the existing invalid-only fallback to older rejected starts', () => {
+    const result = processHistoricalRecords([
+      withoutPost('old-gallop', '2025-10-01', { galloped: true }),
+    ], 'Old Unclean Horse', '2026-05-01');
+
+    expect(result.records).toEqual([]);
+    expect(result.invalidCandidates).toEqual([]);
+  });
+});

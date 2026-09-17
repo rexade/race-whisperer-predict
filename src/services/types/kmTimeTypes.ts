@@ -15,7 +15,11 @@ export interface ProcessedKmTime {
   postPosition?: number;
   valid: boolean;
   raceId?: string;
+  raceNumber?: number;
+  track?: string;
   rawTimeWindow?: 'recent' | 'older-fill';
+  historySources?: Array<'detail' | 'extended'>;
+  historyConflicts?: string[];
 }
 
 export interface HorseRawKmTime {

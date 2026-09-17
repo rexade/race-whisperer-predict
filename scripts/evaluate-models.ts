@@ -9,12 +9,17 @@
 import { loadEvaluationDataset, parseEvaluationArguments, type EvaluationArguments } from './cli-common';
 import * as fs from 'fs';
 import * as path from 'path';
+import { createHash } from 'node:crypto';
+import { pathToFileURL } from 'node:url';
 import { CalibrationDataset } from '../src/services/calibration/historicalCalibrationService';
 import { RaceResultProcessor } from '../src/components/v75/services/raceResultProcessor';
 import { DEFAULT_WEIGHTS, NormalizationWeights } from '../src/services/modernKm/types';
 import { PostPositionCurves } from '../src/services/modernKm';
 import { WEIGHT_PRESETS } from '../src/services/modernKm/presetWeights';
 import { horseKeyFromRaceHorse } from '../src/services/horseIdentity';
+import { sortByPrediction } from '../src/components/v75/utils/raceRanking';
+import { V44_WEIGHTS } from '../src/services/modernKm/v44Model';
+import { MINIMUM_WIN_RATE, promotionCandidate, promotionDecision, type PromotionContext } from './model-promotion';
 
 interface ModelCandidate {
   name: string;
@@ -22,8 +27,11 @@ interface ModelCandidate {
   postPositionCurves?: PostPositionCurves;
 }
 
-interface ModelMetrics {
+export interface ModelMetrics {
   name: string;
+  wins: number;
+  raceIds: string[];
+  exclusions: { raceId: string; reason: string }[];
   winRate: number;
   top3Rate: number;
   winnerTop3Rate: number;
@@ -59,7 +67,7 @@ function uniqueModels(): ModelCandidate[] {
   });
 }
 
-async function evaluateModel(dataset: CalibrationDataset, model: ModelCandidate): Promise<ModelMetrics> {
+export async function evaluateModel(dataset: CalibrationDataset, model: ModelCandidate): Promise<ModelMetrics> {
   let rankError = 0;
   let horses = 0;
   let races = 0;
@@ -71,6 +79,8 @@ async function evaluateModel(dataset: CalibrationDataset, model: ModelCandidate)
   let winnerRaceCount = 0;
   let roiProfit = 0;
   let roiBets = 0;
+  const raceIds: string[] = [];
+  const exclusions: ModelMetrics['exclusions'] = [];
 
   for (const dateData of dataset) {
     for (const race of dateData.races) {
@@ -79,23 +89,28 @@ async function evaluateModel(dataset: CalibrationDataset, model: ModelCandidate)
           race.raceData,
           race.rawKmTimes,
           model.weights,
-          dateData.date,
+          undefined, // Offline scoring must not overwrite saved pre-race analyses.
           model.postPositionCurves
         );
 
-        if (!result.analysisComplete || result.horses.length === 0) continue;
-
-        // Compress both model and actual ranks after removing display-only estimates.
-        // Keeping the original ranks would let an excluded estimate shift every real
-        // horse and recreate the evaluation bug fixed in evaluateWeights().
-        const realHorses = result.horses.filter(h =>
-          !h.modernNormalizedResult?.isEstimated
-          && h.modernNormalizedResult?.modernNormalizedTime
-        );
-        if (realHorses.length === 0) continue;
-
+        const realHorses = sortByPrediction(result.horses);
         const horseKey = (horse: (typeof realHorses)[number]) =>
           horseKeyFromRaceHorse(race.raceId, horse);
+        const expectedKeys = race.raceData.horses.filter(horse => horse.scratched !== true)
+          .map(horse => horseKeyFromRaceHorse(race.raceId, horse));
+        const predictedKeys = new Set(realHorses.map(horseKey));
+        // A missing contender must invalidate the whole race, never improve its denominator.
+        if (!result.analysisComplete || !expectedKeys.length || realHorses.length !== result.horses.length
+          || new Set(expectedKeys).size !== expectedKeys.length || predictedKeys.size !== realHorses.length
+          || realHorses.length !== expectedKeys.length || expectedKeys.some(key => !predictedKeys.has(key))) {
+          exclusions.push({ raceId: race.raceId, reason: 'incomplete-or-invalid-active-field' });
+          continue;
+        }
+        const winners = [...race.actualResults].filter(([, actual]) => actual.position === 1);
+        if (winners.length !== 1 || !predictedKeys.has(winners[0][0])) {
+          exclusions.push({ raceId: race.raceId, reason: 'missing-or-nonunique-winner' });
+          continue;
+        }
         const predictedRankByKey = new Map<string, number>();
         realHorses.forEach((horse, index) => predictedRankByKey.set(horseKey(horse), index + 1));
 
@@ -118,22 +133,14 @@ async function evaluateModel(dataset: CalibrationDataset, model: ModelCandidate)
         const topPick = realHorses[0];
         const topPickKey = horseKey(topPick);
         const topPickActual = race.actualResults.get(topPickKey);
-        const topPickActualRank = actualRankByKey.get(topPickKey);
 
-        let actualWinnerHorseKey: string | undefined;
-        for (const [actualHorseKey, actual] of race.actualResults) {
-          if (actual.position === 1) {
-            actualWinnerHorseKey = actualHorseKey;
-            break;
-          }
-        }
-        const predictedWinnerRank = actualWinnerHorseKey === undefined
-          ? undefined
-          : predictedRankByKey.get(actualWinnerHorseKey);
+        const predictedWinnerRank = predictedRankByKey.get(winners[0][0]);
         if (predictedWinnerRank !== undefined) {
           races++;
+          raceIds.push(race.raceId);
           if (predictedWinnerRank === 1) wins++;
-          if (topPickActualRank !== undefined && topPickActualRank <= 3) top3++;
+          if (topPickActual && Number.isFinite(topPickActual.position)
+            && topPickActual.position > 0 && topPickActual.position <= 3) top3++;
           winnerRaceCount++;
           winnerMRRSum += 1 / predictedWinnerRank;
           if (predictedWinnerRank <= 3) winnerTop3++;
@@ -145,13 +152,16 @@ async function evaluateModel(dataset: CalibrationDataset, model: ModelCandidate)
           roiProfit += topPickActual.position === 1 ? topPickActual.finalOdds - 1 : -1;
         }
       } catch {
-        // Keep model comparison robust: one malformed race should not stop the report.
+        exclusions.push({ raceId: race.raceId, reason: 'processing-error' });
       }
     }
   }
 
   return {
     name: model.name,
+    wins,
+    raceIds,
+    exclusions,
     winRate: races > 0 ? wins / races : 0,
     top3Rate: races > 0 ? top3 / races : 0,
     winnerTop3Rate: winnerRaceCount > 0 ? winnerTop3 / winnerRaceCount : 0,
@@ -204,36 +214,38 @@ function bestByPickTop3(results: ModelMetrics[]): ModelMetrics | undefined {
   )[0];
 }
 
-function promotionCandidate(results: ModelMetrics[]): ModelMetrics | undefined {
-  const current = results.find(r => r.name === 'DEFAULT');
-  if (!current) return undefined;
-
-  return [...results]
-    .filter(r => r.name !== 'DEFAULT')
-    .filter(r => r.winRate > current.winRate)
-    .filter(r => r.winnerMRR >= current.winnerMRR)
-    .filter(r => r.winnerTop3Rate >= current.winnerTop3Rate - 0.01)
-    .filter(r => r.winnerTop5Rate >= current.winnerTop5Rate - 0.03)
-    .filter(r => r.top3Rate >= current.top3Rate - 0.03)
-    .sort((a, b) =>
-      b.winRate - a.winRate
-      || b.winnerMRR - a.winnerMRR
-      || b.winnerTop5Rate - a.winnerTop5Rate
-    )[0];
+export function evaluationSourceHashes(inputs: EvaluationArguments) {
+  const sha = (file: string) => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+  return { datasetSha256: sha(inputs.datasetPath),
+    ratingsDatasetSha256: inputs.ratingsDatasetPath ? sha(inputs.ratingsDatasetPath) : null };
 }
 
-function writeReport(inputs: EvaluationArguments, range: string, results: ModelMetrics[]): string {
+export function writeReport(inputs: EvaluationArguments, range: string, results: ModelMetrics[], context: PromotionContext,
+  candidates: ModelCandidate[], sourceHashes: ReturnType<typeof evaluationSourceHashes>): string {
+  const currentHashes = evaluationSourceHashes(inputs);
+  if (currentHashes.datasetSha256 !== sourceHashes.datasetSha256
+    || currentHashes.ratingsDatasetSha256 !== sourceHashes.ratingsDatasetSha256) {
+    throw new Error('Evaluation input changed during the run; no report was written.');
+  }
+  const sha = (bytes: string | Buffer) => createHash('sha256').update(bytes).digest('hex');
   const report = {
     evaluatedAt: new Date().toISOString(),
     dataset: inputs.datasetPath,
     ratingsDataset: inputs.ratingsDatasetPath,
     driverRatingsEnabled: inputs.ratingsDatasetPath !== null,
+    ...sourceHashes,
+    models: candidates.map(candidate => ({ ...candidate, sha256: sha(JSON.stringify(candidate)) })),
     dateRange: range,
     modelCount: results.length,
-    rule: 'No model becomes default unless it beats DEFAULT on a named holdout set.',
+    rule: 'At least 39% unrounded first-choice wins and strictly more wins than DEFAULT and V44 on every declared evaluation race.',
+    promotionScreening: {
+      ...context, minimumWinRate: MINIMUM_WIN_RATE, automaticPromotion: false,
+      caveat: 'Historical screening only. Independent validation, chronology, model freeze and uncertainty review are required before replacement; future accuracy is not guaranteed.',
+      decisions: results.map(result => ({ name: result.name, ...promotionDecision(result, results, context) })),
+    },
     best: {
       byWinPick: bestByWin(results),
-      byPromotionGates: promotionCandidate(results),
+      byPromotionGates: promotionCandidate(results, context) ?? null,
       byWinnerTop5: bestByWinnerTop5(results),
       byPickTop3: bestByPickTop3(results),
       byRankMAE: bestByMae(results),
@@ -241,27 +253,36 @@ function writeReport(inputs: EvaluationArguments, range: string, results: ModelM
     },
     results,
   };
-  const outPath = path.join('reports', 'model-evaluation-latest.json');
+  const outPath = path.join('reports', `model-evaluation-${new Date().toISOString().replace(/[:.]/g, '-')}.json`);
   fs.mkdirSync(path.dirname(outPath), { recursive: true });
-  fs.writeFileSync(outPath, JSON.stringify(report, null, 2));
+  fs.writeFileSync(outPath, JSON.stringify(report, null, 2), { flag: 'wx' });
   return outPath;
 }
 
-async function main() {
-  if (process.argv.includes('--help') || process.argv.includes('-h')) {
+export async function main(args = process.argv.slice(2)) {
+  if (args.includes('--help') || args.includes('-h')) {
     console.log('Usage: npm run evaluate:models -- [holdout.json] --ratings-dataset training.json');
     console.log('');
     console.log('Compares DEFAULT and every configured weight preset on a named holdout dataset.');
     console.log('Training dates must precede the evaluation period. Use --no-driver-ratings for an explicit driver-disabled comparison.');
     console.log('Outputs win-pick %, top-pick top-3 %, winner top-3/top-5 %, MRR, rank MAE, ROI when final odds are available, race count, and date range.');
+    console.log('Screening requires >=39% unrounded wins and strict improvement over DEFAULT and V44 on identical complete races. No automatic promotion.');
     return;
   }
 
-  const inputs = parseEvaluationArguments(process.argv.slice(2));
+  const inputs = parseEvaluationArguments(args);
   const datasetPath = inputs.datasetPath;
+  const sourceHashes = evaluationSourceHashes(inputs);
   const dataset = loadEvaluationDataset(inputs);
   const range = dateRange(dataset);
   const candidates = uniqueModels();
+  const v44 = candidates.find(candidate => candidate.weights === V44_WEIGHTS);
+  if (!v44) throw new Error('Missing protected V44 reference');
+  const context: PromotionContext = {
+    expectedRaceIds: dataset.flatMap(day => day.races.map(race => race.raceId)),
+    baselineNames: ['DEFAULT', v44.name],
+    driverRatingsEnabled: inputs.ratingsDatasetPath !== null,
+  };
   const results: ModelMetrics[] = [];
 
   console.log(`Model holdout comparison`);
@@ -291,11 +312,13 @@ async function main() {
     );
   }
 
-  const gated = promotionCandidate(results);
+  const gated = promotionCandidate(results, context);
   const coverage = bestByWinnerTop5(results);
   const place = bestByPickTop3(results);
   console.log('');
-  console.log(`Promotion gates: ${gated ? gated.name : 'none passed'}`);
+  console.log(`39% regression screening (not release approval): ${gated ? gated.name : 'none passed'}`);
+  console.log(`Protected references: ${context.baselineNames.join('; ')}`);
+  console.log(`Excluded races block screening: ${results.reduce((sum, result) => sum + result.exclusions.length, 0)} model/race exclusions.`);
   if (coverage) {
     console.log(`Coverage leader: ${coverage.name}  WinT5=${pct(coverage.winnerTop5Rate)}  Win=${pct(coverage.winRate)}  MRR=${coverage.winnerMRR.toFixed(3)}`);
   }
@@ -303,14 +326,16 @@ async function main() {
     console.log(`Place leader: ${place.name}  PickT3=${pct(place.top3Rate)}  Win=${pct(place.winRate)}`);
   }
 
-  const reportPath = writeReport(inputs, range, results);
+  const reportPath = writeReport(inputs, range, results, context, candidates, sourceHashes);
 
   console.log('');
   console.log(`Saved report: ${reportPath}`);
-  console.log('Rule: no model becomes default unless it beats DEFAULT on a named holdout set.');
+  console.log('Rule: >=39% first-choice wins AND strictly better than DEFAULT and V44 on the same declared races. Independent validation is still required; no weights are changed.');
 }
 
-main().catch(err => {
-  console.error(err);
-  process.exit(1);
-});
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch(err => {
+    console.error(err);
+    process.exitCode = 1;
+  });
+}
