@@ -23,9 +23,11 @@ interface CompactHorseRowProps {
 }
 
 const uncertainLabel: Record<string, string> = {
-  best_only: "Best raw time used — no valid normalized samples available",
-  no_valid_samples: "Fallback estimate — no valid historical samples found",
+  best_only: "Bästa grundtid använd — inga giltiga normaliserade tider finns",
+  no_valid_samples: "Uppskattning — inga giltiga historiska tider hittades",
 };
+
+const APPROXIMATION_LABEL = "Uppskattad tid";
 
 // Small tooltip-wrapped chip used for per-horse confidence flags
 const FlagChip: React.FC<{
@@ -62,40 +64,42 @@ const ConfidenceFlagStrip: React.FC<{ flags: HorseConfidenceFlags }> = ({ flags 
       {flags.noKmTime && (
         <FlagChip
           icon={<WifiOff className="h-2.5 w-2.5" aria-hidden="true" />}
-          label="No KM"
-          tooltip="No km time — score is a fallback estimate"
+          label="Ingen km-tid"
+          tooltip="Ingen km-tid finns — prognosen är en uppskattning"
           variant="danger"
         />
       )}
       {flags.lowSampleSize && (
         <FlagChip
           icon={<BarChart2 className="h-2.5 w-2.5" aria-hidden="true" />}
-          label={`Thin (${flags.validTimesCount})`}
-          tooltip={`Only ${flags.validTimesCount} valid km-time sample(s) — thin data basis`}
+          label={`Tunt (${flags.validTimesCount})`}
+          tooltip={flags.validTimesCount === 1
+            ? 'Bara 1 giltig km-tid — tunt underlag'
+            : `Bara ${flags.validTimesCount} giltiga km-tider — tunt underlag`}
           variant="muted"
         />
       )}
       {flags.gallopRisk && (
         <FlagChip
           icon={<AlertTriangle className="h-2.5 w-2.5" aria-hidden="true" />}
-          label={`Gallop ×${flags.gallopCount}`}
-          tooltip={`${flags.gallopCount} gallop(s) in last 10 starts — reliability concern`}
+          label={`Galopp ×${flags.gallopCount}`}
+          tooltip={`${flags.gallopCount} galopp på de tio senaste starterna — osäker häst`}
           variant="warn"
         />
       )}
       {flags.staleForm && (
         <FlagChip
           icon={<Clock className="h-2.5 w-2.5" aria-hidden="true" />}
-          label="Stale"
-          tooltip="Most recent race was 90+ days ago — form data may be stale"
+          label="Gammal form"
+          tooltip="Senaste starten var för 90 dagar sedan eller mer — formen kan vara inaktuell"
           variant="warn"
         />
       )}
       {flags.noDriverStats && (
         <FlagChip
           icon={<WifiOff className="h-2.5 w-2.5" aria-hidden="true" />}
-          label="No drv"
-          tooltip="Driver 2025 win% unavailable — driver factor defaulted"
+          label="Ingen kuskstatistik"
+          tooltip="Kuskens vinstprocent saknas — kuskfaktorn använder standardvärdet"
           variant="muted"
         />
       )}
@@ -115,19 +119,19 @@ const RELIABILITY_DOT_COLOR: Record<number, string> = {
 
 function buildReliabilityTooltip(score: number, horse: V75HorseResult): string {
   const deductions: string[] = [];
-  if (horse.timeSource === 'none') deductions.push('no usable time');
-  else if (horse.uncertain) deductions.push('using raw best-time fallback');
-  if (horse.historySource === 'abroad') deductions.push('foreign-track data');
+  if (horse.timeSource === 'none') deductions.push('ingen användbar tid');
+  else if (horse.uncertain) deductions.push('bästa grundtid som reserv');
+  if (horse.historySource === 'abroad') deductions.push('utländsk bana');
   if (horse.confidenceMultiplier !== undefined && horse.confidenceMultiplier < 0.5) {
-    deductions.push('very thin raw data');
+    deductions.push('mycket tunt underlag');
   }
-  if (horse.confidenceFlags?.gallopRisk) deductions.push(`gallop risk ×${horse.confidenceFlags.gallopCount}`);
-  if (horse.confidenceFlags?.staleForm) deductions.push('stale form (90+ days)');
-  if (horse.confidenceFlags?.lowSampleSize) deductions.push(`thin sample (${horse.confidenceFlags.validTimesCount} times)`);
-  if (horse.confidenceFlags?.noDriverStats) deductions.push('no driver stats');
+  if (horse.confidenceFlags?.gallopRisk) deductions.push(`galopprisk ×${horse.confidenceFlags.gallopCount}`);
+  if (horse.confidenceFlags?.staleForm) deductions.push('gammal form (90 dagar eller mer)');
+  if (horse.confidenceFlags?.lowSampleSize) deductions.push(`tunt underlag (${horse.confidenceFlags.validTimesCount} tider)`);
+  if (horse.confidenceFlags?.noDriverStats) deductions.push('ingen kuskstatistik');
   return deductions.length
     ? `Signal ${score}/5 — ${deductions.join(', ')}`
-    : `Signal ${score}/5 — strong data basis`;
+    : `Signal ${score}/5 — starkt underlag`;
 }
 
 const ReliabilityDot: React.FC<{ score: number; tooltip: string }> = ({ score, tooltip }) => (
@@ -240,6 +244,16 @@ const CompactHorseRow: React.FC<CompactHorseRowProps> = ({ horse, rank, fieldSec
         <div className="flex-1 min-w-0">
           <div className="flex flex-wrap items-center gap-1.5">
             <div className={`leading-snug break-words ${isWinnerPick ? 'font-semibold text-sm sm:text-base' : 'font-medium text-sm'}`}>{safeHorseName}</div>
+            {/* Driver and post position move up into the collapsed row from sm
+                and up, where the name column is several hundred pixels of empty
+                band. On a phone they stay behind the tap, which is the whole
+                reason the row was collapsed in the first place. */}
+            {!expanded && (
+              <span className="hidden sm:flex min-w-0 items-baseline gap-2 text-xs text-muted-foreground">
+                <span className="truncate">{safeDriverName}</span>
+                <span className="num shrink-0">Spår {horse.postPosition}</span>
+              </span>
+            )}
             {/* Value pick: model ranks this horse well above its betting support */}
             {isValuePick && (
               <Tooltip>
@@ -249,7 +263,7 @@ const CompactHorseRow: React.FC<CompactHorseRowProps> = ({ horse, rank, fieldSec
                   </span>
                 </TooltipTrigger>
                 <TooltipContent>
-                  The model ranks this horse well above its betting support ({horse.betDistribution?.toFixed(1)}% of bets) — a potential value play
+                  Modellen rankar hästen klart högre än spelarna gör ({horse.betDistribution?.toFixed(1)} % streck) — möjligt värdespel
                 </TooltipContent>
               </Tooltip>
             )}
@@ -270,13 +284,13 @@ const CompactHorseRow: React.FC<CompactHorseRowProps> = ({ horse, rank, fieldSec
                   <TooltipTrigger asChild>
                     <span
                       className="text-[9px] px-1 py-0.5 rounded bg-warning/10 text-warning border border-warning/20 whitespace-nowrap cursor-default"
-                      aria-label={uncertainLabel[horse.uncertaintyReason ?? ''] ?? 'Approximation'}
+                      aria-label={uncertainLabel[horse.uncertaintyReason ?? ''] ?? APPROXIMATION_LABEL}
                     >
                       <AlertTriangle className="h-3 w-3" aria-hidden="true" />
                     </span>
                   </TooltipTrigger>
                   <TooltipContent>
-                    {uncertainLabel[horse.uncertaintyReason ?? ''] ?? 'Approximation'}
+                    {uncertainLabel[horse.uncertaintyReason ?? ''] ?? APPROXIMATION_LABEL}
                   </TooltipContent>
                 </Tooltip>
               )}
@@ -328,7 +342,7 @@ const CompactHorseRow: React.FC<CompactHorseRowProps> = ({ horse, rank, fieldSec
                   </span>
                 </TooltipTrigger>
                 <TooltipContent>
-                  Starts {tillagg} m behind the front line — {horse.distance} m against {frontLineDistance} m
+                  Startar {tillagg} m bakom första ledet — {horse.distance} m mot {frontLineDistance} m
                 </TooltipContent>
               </Tooltip>
             )}
@@ -342,8 +356,8 @@ const CompactHorseRow: React.FC<CompactHorseRowProps> = ({ horse, rank, fieldSec
                 </TooltipTrigger>
                 <TooltipContent>
                   {shoesChangedToday
-                    ? 'Shoes pulled for this start — a go-fast signal'
-                    : 'Races barefoot (front and/or back)'}
+                    ? 'Skorna av till den här starten — en snabbhetssignal'
+                    : 'Går barfota fram och/eller bak'}
                 </TooltipContent>
               </Tooltip>
             )}
@@ -353,17 +367,17 @@ const CompactHorseRow: React.FC<CompactHorseRowProps> = ({ horse, rank, fieldSec
                 <TooltipTrigger asChild>
                   <div
                     className="text-[10px] rounded flex items-center gap-1 cursor-default"
-                    aria-label={`Data confidence: ${horse.confidence}%`}
+                    aria-label={`Underlagets täckning: ${horse.confidence} %`}
                   >
                     <span className={confidenceColor} aria-hidden="true">●</span>
                     <span className="text-muted-foreground tabular-nums">{horse.confidence}%</span>
                   </div>
                 </TooltipTrigger>
                 <TooltipContent>
-                  Data confidence: {horse.confidence}%
-                  {horse.confidence < 50 && ' — limited historical data'}
-                  {horse.confidence >= 50 && horse.confidence < 80 && ' — moderate data coverage'}
-                  {horse.confidence >= 80 && ' — strong data coverage'}
+                  Underlagets täckning: {horse.confidence} %
+                  {horse.confidence < 50 && ' — lite historik'}
+                  {horse.confidence >= 50 && horse.confidence < 80 && ' — halvbra täckning'}
+                  {horse.confidence >= 80 && ' — god täckning'}
                 </TooltipContent>
               </Tooltip>
             )}
@@ -393,7 +407,7 @@ const CompactHorseRow: React.FC<CompactHorseRowProps> = ({ horse, rank, fieldSec
               {/* Horse win % */}
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <div className="flex items-center gap-1 cursor-default" aria-label={`Horse win rate: ${winPercentage ? (winPercentage / 100).toFixed(0) : 0}%`}>
+                  <div className="flex items-center gap-1 cursor-default" aria-label={`Hästens vinstprocent: ${winPercentage ? (winPercentage / 100).toFixed(0) : 0} %`}>
                     <span className={`font-medium tabular-nums ${winPercentage > 0 ? 'text-success' : 'text-muted-foreground'}`}>
                       {winPercentage ? (winPercentage / 100).toFixed(0) + '%' : '—'}
                     </span>
@@ -406,7 +420,7 @@ const CompactHorseRow: React.FC<CompactHorseRowProps> = ({ horse, rank, fieldSec
               {/* Driver win % */}
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <div className="flex items-center gap-1 cursor-default" aria-label={`Driver win rate: ${driverWinPercentage ? (driverWinPercentage / 100).toFixed(0) : 0}%`}>
+                  <div className="flex items-center gap-1 cursor-default" aria-label={`Kuskens vinstprocent: ${driverWinPercentage ? (driverWinPercentage / 100).toFixed(0) : 0} %`}>
                     <Zap className="h-3 w-3 text-success" aria-hidden="true" />
                     <span className={`font-medium tabular-nums ${driverWinPercentage > 0 ? 'text-success' : 'text-muted-foreground'}`}>
                       {driverWinPercentage ? (driverWinPercentage / 100).toFixed(0) + '%' : '—'}
@@ -419,7 +433,7 @@ const CompactHorseRow: React.FC<CompactHorseRowProps> = ({ horse, rank, fieldSec
               {/* Start Points */}
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <div className="flex items-center gap-1 cursor-default" aria-label={`Start points: ${startPoints || '—'}`}>
+                  <div className="flex items-center gap-1 cursor-default" aria-label={`Startpoäng: ${startPoints || '—'}`}>
                     <Award className="h-3 w-3 text-primary" aria-hidden="true" />
                     <span className={`font-medium tabular-nums ${startPoints > 0 ? 'text-primary' : 'text-muted-foreground'}`}>
                       {startPoints ? startPoints : '—'}
@@ -432,7 +446,7 @@ const CompactHorseRow: React.FC<CompactHorseRowProps> = ({ horse, rank, fieldSec
               {/* Earnings per start */}
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <div className="flex items-center gap-1 cursor-default" aria-label={`Earnings per start: ${earningsPerStart > 0 ? formatEarnings(earningsPerStart) : '—'}`}>
+                  <div className="flex items-center gap-1 cursor-default" aria-label={`Intjäning per start: ${earningsPerStart > 0 ? formatEarnings(earningsPerStart) : '—'}`}>
                     <Banknote className="h-3 w-3 text-warning" aria-hidden="true" />
                     <span className={`font-medium tabular-nums ${earningsPerStart > 0 ? 'text-warning' : 'text-muted-foreground'}`}>
                       {earningsPerStart > 0 ? formatEarnings(earningsPerStart) : '—'}
@@ -473,22 +487,22 @@ const CompactHorseRow: React.FC<CompactHorseRowProps> = ({ horse, rank, fieldSec
           {latestKmTime && (latestKmTime.first200 != null || latestKmTime.last200 != null || latestKmTime.best100 != null || latestKmTime.actualKMTime != null || latestKmTime.slipstreamDistance != null) && (
             <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground border-t border-border/60 pt-1.5">
               {latestKmTime.first200 != null && (
-                <span><span className="font-medium text-foreground/80">First 200:</span> <span className="tabular-nums">{latestKmTime.first200}</span></span>
+                <span><span className="font-medium text-foreground/80">Första 200:</span> <span className="tabular-nums">{latestKmTime.first200}</span></span>
               )}
               {latestKmTime.last200 != null && (
-                <span><span className="font-medium text-foreground/80">Last 200:</span> <span className="tabular-nums">{latestKmTime.last200}</span></span>
+                <span><span className="font-medium text-foreground/80">Sista 200:</span> <span className="tabular-nums">{latestKmTime.last200}</span></span>
               )}
               {latestKmTime.best100 != null && latestKmTime.best100 !== 'x' && (
-                <span><span className="font-medium text-foreground/80">Best 100:</span> <span className="tabular-nums">{latestKmTime.best100}</span>{latestKmTime.best100start != null && latestKmTime.best100stop != null ? ` (${latestKmTime.best100start}–${latestKmTime.best100stop}m)` : ''}</span>
+                <span><span className="font-medium text-foreground/80">Bästa 100:</span> <span className="tabular-nums">{latestKmTime.best100}</span>{latestKmTime.best100start != null && latestKmTime.best100stop != null ? ` (${latestKmTime.best100start}–${latestKmTime.best100stop}m)` : ''}</span>
               )}
               {latestKmTime.actualKMTime != null && latestKmTime.actualKMTime !== 'N/A' && (
-                <span><span className="font-medium text-foreground/80">Km:</span> <span className="tabular-nums">{latestKmTime.actualKMTime}</span></span>
+                <span><span className="font-medium text-foreground/80">Km-tid:</span> <span className="tabular-nums">{latestKmTime.actualKMTime}</span></span>
               )}
               {latestKmTime.actualDistanceRan != null && typeof latestKmTime.actualDistanceRan === 'number' && (
-                <span><span className="font-medium text-foreground/80">Dist:</span> <span className="tabular-nums">{latestKmTime.actualDistanceRan}m</span></span>
+                <span><span className="font-medium text-foreground/80">Distans:</span> <span className="tabular-nums">{latestKmTime.actualDistanceRan}m</span></span>
               )}
               {latestKmTime.slipstreamDistance != null && typeof latestKmTime.slipstreamDistance === 'number' && (
-                <span><span className="font-medium text-foreground/80">Slip:</span> <span className="tabular-nums">{latestKmTime.slipstreamDistance}m</span></span>
+                <span><span className="font-medium text-foreground/80">I rygg:</span> <span className="tabular-nums">{latestKmTime.slipstreamDistance}m</span></span>
               )}
             </div>
           )}

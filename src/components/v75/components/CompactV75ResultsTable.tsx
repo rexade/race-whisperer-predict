@@ -56,18 +56,22 @@ const CompactV75ResultsTable: React.FC<CompactV75ResultsTableProps> = ({ race, l
     <Card className="border-0 shadow-none bg-transparent">
       <CardHeader className="px-0 pt-0 pb-4">
         <div className="flex flex-col gap-0.5">
-          <div className="eyebrow flex items-center gap-2 flex-wrap">
-            <span>{race.distance} M · {startMethodLabel} · {race.track}</span>
+          {/* The race conditions keep the programme line's capitals. The
+              coverage verdict and the margin are sentences, not a programme
+              line: uppercasing them shouted, and it turned the unit in
+              "+1,6s" into "+1,6S". */}
+          <div className="flex items-center gap-2 flex-wrap text-[0.6875rem]">
+            <span className="eyebrow">{race.distance} M · {startMethodLabel} · {race.track}</span>
             {/* How many horses to cover here, allocated across the whole card
                 against the row budget. Not a per-leg opinion: going one deeper
                 in this leg is paid for by going shallower in another. */}
             {cover !== undefined && (
-              <span className={`font-bold ${cover === 1 ? 'text-success' : cover <= 3 ? 'text-warning' : 'text-primary'}`}>
+              <span className={`font-semibold ${cover === 1 ? 'text-success' : cover <= 3 ? 'text-warning' : 'text-primary'}`}>
                 {coverLabel(cover)}
               </span>
             )}
             {winnerMargin !== undefined && (
-              <span className="text-muted-foreground">
+              <span className="text-muted-foreground num">
                 marginal +{winnerMargin.toFixed(1).replace('.', ',')}s
               </span>
             )}
