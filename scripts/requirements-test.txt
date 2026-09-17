@@ -1,0 +1,3 @@
+# Versions used by the verified offline analysis tests; no datasets required.
+numpy==2.2.6
+scipy==1.14.1

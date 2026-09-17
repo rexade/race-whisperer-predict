@@ -22,6 +22,9 @@ jobs:
       - name: Type check
         run: npx tsc -p tsconfig.app.json --noEmit
 
+      - name: Type check offline tools
+        run: node scripts/check-script-types.mjs
+
       - name: Tests
         run: npx vitest run
 
@@ -29,6 +32,26 @@ jobs:
       # anys); every other rule is a hard failure.
       - name: Lint
         run: npx eslint .
+
+      - name: Production build
+        run: npm run build
+
+  analysis:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: scripts/requirements-test.txt
+
+      - name: Install analysis test dependencies
+        run: python -m pip install -r scripts/requirements-test.txt
+
+      - name: Analysis unit tests
+        run: python -m unittest discover -s scripts -p "test_*.py"
 
   backend:
     runs-on: ubuntu-latest

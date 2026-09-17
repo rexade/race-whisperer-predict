@@ -51,9 +51,16 @@ python -m pytest backend -q            # backend tests
 npm run build                         # production build, including sectional times
 ```
 
-CI (`.github/workflows/ci.yml`) runs tests, type checking and lint on every push.
-Run the production build locally as well. Use an isolated Python environment for
-backend dependencies and tests.
+CI (`.github/workflows/ci.yml`) runs tests, app and offline-tool type checking,
+lint and the production build on every push. Analysis Python tests have their
+own job using `scripts/requirements-test.txt`; they need no local datasets.
+Use isolated Python environments for backend and analysis dependencies.
+
+```sh
+node scripts/check-script-types.mjs
+python -m pip install -r scripts/requirements-test.txt
+python -m unittest discover -s scripts -p "test_*.py"
+```
 
 ## Calibration pipeline
 
