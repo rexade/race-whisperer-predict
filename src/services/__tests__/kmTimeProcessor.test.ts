@@ -203,6 +203,35 @@ describe('kmTimeProcessor', () => {
             expect(result[0].rawBestTime).toEqual({ minutes: 1, seconds: 17, tenths: 0 });
         });
 
+        it.each(['statistics', 'record-best'])('uses available %s when detail history is empty, with historical cutoff protection', async source => {
+            const { fetchHorseHistoricalData } = await import('../atgHistoricalApi');
+            const { fetchExtendedRaceData } = await import('../utils/extendedFallbackHandler');
+            const time = { minutes: 1, seconds: 15, tenths: 0 };
+            const record = { code: 'aM', startMethod: 'auto', distance: 'medium', time };
+            const payload: ATGHorseHistoricalData = {
+                horse: {
+                    id: 99005, name: 'Secondary History', results: { records: [] },
+                    ...(source === 'statistics' ? { statistics: { life: { records: [record] } } } : { record }),
+                } as any,
+                driver: { firstName: 'Test', lastName: 'Driver' }, postPosition: 1,
+            };
+            const starts = [{ number: 1, postPosition: 1, horse: { id: 99005, name: 'Secondary History' } }] as ATGStartInfo[];
+            vi.mocked(fetchHorseHistoricalData).mockResolvedValueOnce(payload);
+            vi.mocked(fetchExtendedRaceData).mockClear();
+
+            const live = await calculateRawKmTimesForRaceWithId('test-secondary', starts, undefined, '2026-05-01', 'live');
+
+            expect(live[0].rawBestTime).toEqual(time);
+            expect(live[0].validTimesCount).toBe(1);
+            expect(live[0].usedStatisticsFallback).toBe(true);
+            expect(fetchExtendedRaceData).not.toHaveBeenCalled();
+
+            vi.mocked(fetchHorseHistoricalData).mockResolvedValueOnce(payload);
+            const historical = await calculateRawKmTimesForRaceWithId('test-secondary', starts, undefined, '2026-05-01', 'historical');
+            expect(historical[0].bestTime).toEqual({ minutes: 0, seconds: 0, tenths: 0 });
+            expect(historical[0].usedInvalidTimeFallback).not.toBe(true);
+        });
+
         it('filters to prior numeric records, keeps place=0, and does not fill partial 90d windows', () => {
             const result = processHistoricalRecords([
                 {
@@ -325,10 +354,11 @@ describe('kmTimeProcessor', () => {
             expect(result[0].usedInvalidTimeFallback).not.toBe(true);
         });
 
-        it('uses program number for detail lookup, synthetic identity, and extended fallback matching', async () => {
+        it.each(['missing', 'failed'])('uses program identity and the extended fallback when detail history is %s', async detailState => {
             const { fetchHorseHistoricalData } = await import('../atgHistoricalApi');
             const { fetchExtendedRaceData } = await import('../utils/extendedFallbackHandler');
-            vi.mocked(fetchHorseHistoricalData).mockResolvedValueOnce(null as any);
+            if (detailState === 'failed') vi.mocked(fetchHorseHistoricalData).mockRejectedValueOnce(new Error('Detail API unavailable'));
+            else vi.mocked(fetchHorseHistoricalData).mockResolvedValueOnce(null as any);
             vi.mocked(fetchExtendedRaceData).mockResolvedValueOnce({
                 id: 'test-race-start-number',
                 starts: [{

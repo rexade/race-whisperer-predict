@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { HorseRawKmTime } from '../../../../services/types/kmTimeTypes';
 import { analyzeHistorySource } from '../confidenceCalculator';
 
@@ -14,6 +14,22 @@ const rawTime = (overrides: Partial<HorseRawKmTime> = {}): HorseRawKmTime => ({
 });
 
 describe('analyzeHistorySource', () => {
+  it('anchors historical confidence to the race date even when replayed years later', () => {
+    vi.useFakeTimers();
+    try {
+      const raw = rawTime({ newestRecordDate: '2025-08-18' });
+      const raceDate = new Date('2025-08-23');
+      vi.setSystemTime(new Date('2026-09-17'));
+      const first = analyzeHistorySource({ statistics: {} }, raw, raceDate);
+      vi.setSystemTime(new Date('2028-01-01'));
+      expect(analyzeHistorySource({ statistics: {} }, raw, raceDate)).toEqual(first);
+      expect(first.confidence).toBe(62);
+      expect(analyzeHistorySource({ statistics: {} }, raw).confidence).toBe(42);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('uses raw-time samples with the flattened V75 horse shape', () => {
     const result = analyzeHistorySource(
       {

@@ -11,14 +11,15 @@ function isExpired(entry: { fetchedAt: number }): boolean {
   return Date.now() - entry.fetchedAt > CACHE_TTL_MS;
 }
 
-export async function fetchRaceById(raceId: string): Promise<unknown> {
+export async function fetchRaceById(raceId: string, options: { forceRefresh?: boolean } = {}): Promise<unknown> {
   const cached = RACE_CACHE.get(raceId);
-  if (cached && !isExpired(cached)) {
+  if (!options.forceRefresh && cached && !isExpired(cached)) {
     return cached.data;
   }
 
   const response = await fetch(
-    `/api/atg/races/${raceId}`
+    `/api/atg/races/${raceId}`,
+    options.forceRefresh ? { cache: 'no-store' } : undefined
   );
   if (!response.ok) {
     throw new Error(`Failed to fetch race data: ${response.statusText}`);

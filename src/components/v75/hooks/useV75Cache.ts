@@ -7,6 +7,12 @@ import { IS_DEBUG } from '@/config/game';
 import { horseKeyFromRaceHorse, horseKeyFromRawTime } from '@/services/horseIdentity';
 import { fromCachedRawTime } from '@/services/v75Cache/rawTimeCacheMapper';
 
+const hasUsableRawTime = (rawTime: HorseRawKmTime): boolean => {
+  const time = rawTime.rawBestTime ?? rawTime.bestTime;
+  return !!time && [time.minutes, time.seconds, time.tenths].every(value => Number.isFinite(value) && value >= 0)
+    && time.minutes * 60 + time.seconds + time.tenths / 10 > 0;
+};
+
 export interface CacheResult {
   rawKmTimes: HorseRawKmTime[];
   wasFromCache: boolean;
@@ -22,6 +28,8 @@ export const useV75Cache = () => {
     // Check for cached raw times FIRST
     log.debug(`🔍 [V75Cache] Checking cache for race ${race.raceId}`);
     const cachedRawTimes = await V75CacheService.getRawTimes(race.raceId);
+    const activeHorses = race.horses.filter((horse: any) => horse.scratched !== true);
+    const rawByHorse = new Map<string, HorseRawKmTime>();
 
     if (cachedRawTimes) {
       if (IS_DEBUG) {
@@ -33,17 +41,23 @@ export const useV75Cache = () => {
       }
 
       // Cache stores un-penalized time so normalization gets base + adjustment (e.g. 1:11.5 + 0.04).
-      const rawKmTimes = cachedRawTimes.rawTimes.map(fromCachedRawTime);
+      for (const cached of cachedRawTimes.rawTimes) {
+        const rawTime = fromCachedRawTime(cached);
+        if (hasUsableRawTime(rawTime)) rawByHorse.set(horseKeyFromRawTime(rawTime), rawTime);
+      }
 
-      if (IS_DEBUG) log.debug(`✅ [V75Cache] Converted cached data:`, rawKmTimes.slice(0, 2));
-      return { rawKmTimes, wasFromCache: true };
+      if (activeHorses.every((horse: any) => rawByHorse.has(horseKeyFromRaceHorse(race.raceId, horse)))) {
+        const rawKmTimes = activeHorses.map((horse: any) => rawByHorse.get(horseKeyFromRaceHorse(race.raceId, horse))!);
+        return { rawKmTimes, wasFromCache: true };
+      }
     }
 
-    log.debug(`❌ [V75Cache] No cached data found for race ${race.raceId}, calculating fresh`);
+    // Failed lookups used to remain cached as zero times indefinitely. Retry only
+    // missing active starters, retaining valid historical observations unchanged.
+    const horsesToFetch = activeHorses.filter((horse: any) => !rawByHorse.has(horseKeyFromRaceHorse(race.raceId, horse)));
 
-    // Calculate raw times from scratch
-    const atgStarts = race.horses.map((horse: any) => ({
-      horseKey: horse.horseKey,
+    const atgStarts = horsesToFetch.map((horse: any) => ({
+      horseKey: horseKeyFromRaceHorse(race.raceId, horse),
       horse: {
         id: horse.horseId,
         name: typeof horse.name === 'string' ? horse.name : String(horse.name)
@@ -60,15 +74,21 @@ export const useV75Cache = () => {
 
     log.debug(`⚙️ [V75Cache] Starting fresh calculation for race ${race.raceId} with ${atgStarts.length} horses`);
 
-    const rawKmTimes = await calculateRawKmTimesForRaceWithId(
+    const cachedCount = activeHorses.length - horsesToFetch.length;
+    const freshRawTimes = await calculateRawKmTimesForRaceWithId(
       race.raceId,
       atgStarts,
-      progressCallback,
+      progressCallback ? current => progressCallback(cachedCount + current, activeHorses.length) : undefined,
       race.date || date,
       // Predicting forward: the race date bounds the data, but nothing after it has
       // happened yet, so undated aggregate snapshots are still trustworthy here.
       'live'
     );
+    for (const rawTime of freshRawTimes) rawByHorse.set(horseKeyFromRawTime(rawTime), rawTime);
+    const rawKmTimes: HorseRawKmTime[] = activeHorses.flatMap((horse: any) => {
+      const rawTime = rawByHorse.get(horseKeyFromRaceHorse(race.raceId, horse));
+      return rawTime ? [rawTime] : [];
+    });
 
     if (IS_DEBUG) {
       log.debug(`⚙️ [V75Cache] Calculation completed, got ${rawKmTimes.length} results:`,

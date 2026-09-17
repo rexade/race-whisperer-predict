@@ -10,9 +10,9 @@ import { computeDriverRatings, saveDriverRatings } from '../src/services/calibra
 import { calculateDriverAdjustment } from '../src/services/modernKm/driverCalculators';
 import { processHorseResults } from '../src/components/v75/utils/horseResultProcessor';
 import { horseResultKey } from '../src/components/v75/utils/horseResultIdentity';
-import { rankingScoreSeconds } from '../src/components/v75/utils/raceRanking';
+import { predictedSeconds, rankingScoreSeconds } from '../src/components/v75/utils/raceRanking';
 import { DEFAULT_WEIGHTS } from '../src/services/modernKm/types';
-import { auditContexts, candidateWeights, reweightHorses, topKey, WEIGHT_KEYS, weightFeatures } from './weight-signal-data';
+import { auditContexts, candidateWeights, hasCompletePredictions, reweightHorses, topKey, WEIGHT_KEYS, weightFeatures } from './weight-signal-data';
 
 const sha = (data: string | Buffer) => createHash('sha256').update(data).digest('hex');
 const arg = (name: string, fallback: string) => {
@@ -54,6 +54,8 @@ async function main() {
       const results = await processHorseResults(race.raceData, race.rawKmTimes, DEFAULT_WEIGHTS);
       const byKey = new Map(results.map(h => [horseResultKey(h), h]));
       if (byKey.size !== record.horses.length || record.horses.some(h => !byKey.has(h.key))) throw new Error(`Field changed: ${race.raceId}`);
+      const completePredictions = hasCompletePredictions(results);
+      if (!completePredictions) record.exclusion = record.exclusion ?? 'incomplete_prediction';
       const sourceHorses = new Map(race.raceData.horses.map(h => [h.horseKey, h]));
       // A horse ID can recur with a different driver in another race.
       const driverNames = new Map<string, string>();
@@ -62,13 +64,15 @@ async function main() {
         const name = `${(driver?.firstName ?? '').trim()} ${(driver?.lastName ?? '').trim()}`.trim().toLowerCase();
         driverNames.set(h.key, name);
         const result = byKey.get(h.key)!;
-        return { ...h, driver: name, weightFeatures: weightFeatures(result),
+        return { ...h, driver: name, weightFeatures: Number.isFinite(predictedSeconds(result)) ? weightFeatures(result) : null,
           estimated: Boolean(result.modernNormalizedResult?.isEstimated) };
       }).sort((a, b) => a.startNumber - b.startNumber || a.key.localeCompare(b.key));
-      const recomputed = reweightHorses(results, DEFAULT_WEIGHTS);
-      for (let j = 0; j < results.length; j++) {
-        if (rankingScoreSeconds(results[j]) !== rankingScoreSeconds(recomputed[j])) throw new Error(`Default parity failed: ${race.raceId}`);
-        parityHorses++;
+      if (completePredictions) {
+        const recomputed = reweightHorses(results, DEFAULT_WEIGHTS);
+        for (let j = 0; j < results.length; j++) {
+          if (rankingScoreSeconds(results[j]) !== rankingScoreSeconds(recomputed[j])) throw new Error(`Default parity failed: ${race.raceId}`);
+          parityHorses++;
+        }
       }
       records.push({ ...record, horses });
       processed.set(race.raceId, results);
@@ -99,14 +103,14 @@ async function main() {
       console.log(`Production candidate grid: ${label}, ${races.length} races, driver snapshot < ${block.testFrom}`);
     }
   } finally { fs.closeSync(fd); }
-  const tracked = execFileSync('git', ['ls-files', 'src', 'scripts', 'package-lock.json', 'tsconfig*.json'], { encoding: 'utf8' })
+  const tracked = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', 'src', 'scripts', 'package-lock.json', 'tsconfig*.json'], { encoding: 'utf8' })
     .trim().split(/\r?\n/).filter(Boolean);
   const sources = [...new Set([...tracked, 'scripts/measurement-data.ts', 'scripts/measure-residual.py',
     'scripts/prepare-weight-signals.ts', 'scripts/weight-signal-data.ts', 'scripts/analyze-weight-signals.py',
     'scripts/verify-weight-signals.ts', 'scripts/test_weight_signals.py', 'scripts/__tests__/weight-signal-data.test.ts',
     'scripts/tsconfig.measurement.json', 'docs/weight-signal-protocol-2026-09-15.md'])];
   const manifest = {
-    schema: 1, createdAt: new Date().toISOString(), dataset: path.resolve(source), datasetSha256: sourceSha,
+    schema: 2, predictionEligibility: 'complete_non_estimated_fields', createdAt: new Date().toISOString(), dataset: path.resolve(source), datasetSha256: sourceSha,
     gitHead: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(), node: process.version,
     sourceSha256: Object.fromEntries(sources.map(file => [file, sha(fs.readFileSync(file))])),
     weights: DEFAULT_WEIGHTS, featureNames: WEIGHT_KEYS, grids, holdoutStart, contexts,

@@ -11,6 +11,9 @@ export const WEIGHT_GRID = [0, 0.25, 0.5, 1, 1.5, 2, 3, 5];
 export const candidateWeights = (key: keyof NormalizationWeights) =>
   [...new Set([...WEIGHT_GRID, DEFAULT_WEIGHTS[key] ?? 0])].sort((a, b) => a - b);
 
+export const hasCompletePredictions = (horses: V75HorseResult[]): boolean =>
+  horses.length > 0 && horses.every(horse => Number.isFinite(predictedSeconds(horse)));
+
 export function weightFeatures(horse: V75HorseResult): number[] {
   const result = horse.modernNormalizedResult;
   if (!result?.normalizationFactors || !result.rawTime || !Number.isFinite(predictedSeconds(horse))) {
@@ -30,7 +33,7 @@ export function reweightHorses(horses: V75HorseResult[], weights: NormalizationW
   driverRates?: Map<string, number>, driverNames?: Map<string, string>): V75HorseResult[] {
   return horses.map(horse => {
     const base = horse.modernNormalizedResult;
-    if (!base?.normalizationFactors || !base.rawTime || (base as any).isFallback) {
+    if (!base?.normalizationFactors || !base.rawTime || base.isEstimated === true || (base as any).isFallback) {
       throw new Error(`Unsupported fallback: ${horseResultKey(horse)}`);
     }
     const factors = driverRates ? { ...base.normalizationFactors,

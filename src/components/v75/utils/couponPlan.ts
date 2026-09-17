@@ -1,12 +1,13 @@
 import { sortByPrediction, rankingScoreSeconds } from './raceRanking';
 import { calibrateWinProbabilities, allocateBudget } from '@/services/analysis/ticketBudget';
+import { couponCalibration, LEGACY_COUPON_TEMPERATURE } from '@/services/analysis/couponCalibration';
 import type { V75RaceResult } from '../types/raceResultTypes';
 import type { GameType } from '@/config/game';
 
 export const DEFAULT_BUDGET_KR = 250;
 export const MAX_COUPON_BUDGET_KR = 10_000;
-/** Legacy probability calibration, unchanged and not refitted for V44. */
-export const COUPON_TEMPERATURE = 2.869;
+/** Retained for legacy callers and frozen audit reproductions. */
+export const COUPON_TEMPERATURE = LEGACY_COUPON_TEMPERATURE;
 export const SPIK_MAX_ODDS = 2;
 export const V85_STAKES = [1, 0.7, 0.5, 0.3] as const;
 export type CouponStake = typeof V85_STAKES[number];
@@ -65,6 +66,8 @@ export type CouponPlan = {
   rowCostKr: number;
   rowLimit: number;
   predictedAllCorrect: number;
+  probabilityCalibration: string;
+  probabilityTemperature: number;
 } | {
   status: 'unsupported' | 'incomplete' | 'invalid-budget' | 'invalid-stake' | 'infeasible';
   coverage: Map<string, number>;
@@ -86,8 +89,9 @@ export function buildCouponPlan(races: V75RaceResult[], options: CouponOptions =
     || ranked[i].some(h => !Number.isSafeInteger(h.startNumber ?? h.postPosition) || (h.startNumber ?? h.postPosition) < 1))) {
     return unavailable('incomplete');
   }
+  const calibration = couponCalibration(races, gameType);
   const legs = ranked.map(horses => ({
-    probabilities: calibrateWinProbabilities(horses.map(rankingScoreSeconds), COUPON_TEMPERATURE),
+    probabilities: calibrateWinProbabilities(horses.map(rankingScoreSeconds), calibration.temperature),
     topOdds: horses[0].liveOdds,
   }));
   const counts = allocateCouponCoverage(legs, options);
@@ -95,6 +99,7 @@ export function buildCouponPlan(races: V75RaceResult[], options: CouponOptions =
   const rows = counts.reduce((a, b) => a * b, 1);
   return {
     status: 'ready', counts, rows,
+    probabilityCalibration: calibration.id, probabilityTemperature: calibration.temperature,
     coverage: new Map(races.map((race, i) => [race.raceId, counts[i]])),
     selections: races.map((race, i) => ({ raceId: race.raceId,
       numbers: ranked[i].slice(0, counts[i]).map(h => h.startNumber ?? h.postPosition) })),

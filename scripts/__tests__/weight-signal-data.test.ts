@@ -1,11 +1,12 @@
 // @vitest-environment node
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { applyModernKmNormalization } from '../../src/services/modernKm';
 import { DEFAULT_WEIGHTS } from '../../src/services/modernKm/types';
 import { saveDriverRatings } from '../../src/services/calibration/driverRatingService';
 import { processHorseResults } from '../../src/components/v75/utils/horseResultProcessor';
 import { rankingScoreSeconds } from '../../src/components/v75/utils/raceRanking';
-import { auditContexts, candidateWeights, dateBlocks, reweightHorses, topKey, WEIGHT_KEYS, weightFeatures, ZERO_WEIGHTS } from '../weight-signal-data';
+import { auditContexts, candidateWeights, dateBlocks, hasCompletePredictions, reweightHorses, topKey, WEIGHT_KEYS, weightFeatures, ZERO_WEIGHTS } from '../weight-signal-data';
+import type { HorseRawKmTime } from '../../src/services/types/kmTimeTypes';
 
 function fixture(): any {
   return { raceId: 'r', raceNumber: 1, distance: 2640, date: '2025-08-23', startMethod: 'volte', track: 'Solvalla',
@@ -17,6 +18,17 @@ function fixture(): any {
       homeTrack: i === 1 ? 'Solvalla' : 'Bergsaker', liveOdds: 3 * i, betDistribution: 60 / i,
       shoes: { front: i !== 1, back: i !== 1, reported: true, frontChanged: i === 1 },
       sulky: { type: i === 1 ? 'AM' : 'VA', reported: true } })) };
+}
+
+function rawTimes(race: ReturnType<typeof fixture>): HorseRawKmTime[] {
+  return race.horses.map((horse: any, i: number) => {
+    const time = { minutes: 1, seconds: 14, tenths: i };
+    return { horseKey: horse.horseKey, horseId: horse.horseId, horseName: horse.name,
+      rawBestTime: time, bestTime: time, bestRecordTime: time, validTimesCount: 1,
+      newestRecordDate: '2025-08-01',
+      allTimes: [{ originalTime: time, normalizedTime: time, raceDate: '2025-08-01',
+        distance: 2640, startMethod: 'volte', finishOrder: i + 1, valid: true }] };
+  });
 }
 
 beforeEach(() => saveDriverRatings(new Map()));
@@ -31,7 +43,8 @@ describe('production weight signal export', () => {
   });
 
   it('extracts independently isolated production transforms, including clipping', async () => {
-    const horses = await processHorseResults(fixture(), [], DEFAULT_WEIGHTS);
+    const race = fixture();
+    const horses = await processHorseResults(race, rawTimes(race), DEFAULT_WEIGHTS);
     for (const h of horses) {
       const features = weightFeatures(h);
       const result = h.modernNormalizedResult!;
@@ -43,13 +56,14 @@ describe('production weight signal export', () => {
     expect(new Set(horses.map(h => weightFeatures(h)[WEIGHT_KEYS.indexOf('raceDistanceAdjustment')])).size).toBe(1);
   });
 
-  it('matches full processing at every candidate, including fallback raw times and tie breakers', async () => {
+  it('matches full processing at every candidate with observed raw times and tie breakers', async () => {
     const race = fixture();
-    const base = await processHorseResults(race, [], DEFAULT_WEIGHTS);
+    const raw = rawTimes(race);
+    const base = await processHorseResults(race, raw, DEFAULT_WEIGHTS);
     for (const key of WEIGHT_KEYS) {
       for (const value of candidateWeights(key)) {
         const weights = { ...DEFAULT_WEIGHTS, [key]: value };
-        const actual = await processHorseResults(race, [], weights);
+        const actual = await processHorseResults(race, raw, weights);
         const exported = reweightHorses(base, weights);
         expect(exported.map(rankingScoreSeconds)).toEqual(actual.map(rankingScoreSeconds));
         expect(topKey(exported)).toBe(topKey(actual));
@@ -59,14 +73,42 @@ describe('production weight signal export', () => {
 
   it('replaces empirical driver state without mutating base predictions', async () => {
     const race = fixture();
-    const base = await processHorseResults(race, [], DEFAULT_WEIGHTS);
+    const raw = rawTimes(race);
+    const base = await processHorseResults(race, raw, DEFAULT_WEIGHTS);
     const rates = new Map([['driver 1', .2], ['driver 2', .04]]);
     const names = new Map(race.horses.map((h: any) => [h.horseKey, `driver ${h.horseId}`])) as Map<string, string>;
     const updated = reweightHorses(base, DEFAULT_WEIGHTS, rates, names);
     saveDriverRatings(rates);
-    const actual = await processHorseResults(race, [], DEFAULT_WEIGHTS);
+    const actual = await processHorseResults(race, raw, DEFAULT_WEIGHTS);
     expect(updated.map(rankingScoreSeconds)).toEqual(actual.map(rankingScoreSeconds));
     expect(base.every(h => h.modernNormalizedResult?.normalizationFactors?.driverEmpiricalWinRate === undefined)).toBe(true);
+  });
+
+  it('excludes the entire field when one active horse only has a display estimate', async () => {
+    const race = fixture();
+    const horses = await processHorseResults(race, rawTimes(race).slice(1), DEFAULT_WEIGHTS);
+    expect(horses).toHaveLength(race.horses.length);
+    expect(hasCompletePredictions(horses)).toBe(false);
+    expect(hasCompletePredictions(await processHorseResults(race, rawTimes(race), DEFAULT_WEIGHTS))).toBe(true);
+    expect(hasCompletePredictions([])).toBe(false);
+    expect(() => weightFeatures(horses[0])).toThrow('Cannot extract production factors');
+    expect(() => reweightHorses(horses, DEFAULT_WEIGHTS)).toThrow('Unsupported fallback');
+  });
+
+  it('keeps production confidence and ranking reproducible across replay dates', async () => {
+    vi.useFakeTimers();
+    try {
+      const race = fixture();
+      vi.setSystemTime(new Date('2025-08-24'));
+      const first = await processHorseResults(race, rawTimes(race), DEFAULT_WEIGHTS);
+      vi.setSystemTime(new Date('2028-01-01'));
+      const later = await processHorseResults(race, rawTimes(race), DEFAULT_WEIGHTS);
+      expect(later.map(h => h.confidence)).toEqual(first.map(h => h.confidence));
+      expect(later.map(rankingScoreSeconds)).toEqual(first.map(rankingScoreSeconds));
+      expect(topKey(later)).toBe(topKey(first));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

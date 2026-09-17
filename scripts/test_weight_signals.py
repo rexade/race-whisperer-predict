@@ -16,6 +16,17 @@ def race(date, values, winner='a'):
 
 
 class WeightSignalTests(unittest.TestCase):
+    def test_coverage_excludes_entire_incomplete_prediction_fields(self):
+        complete = race('2024-01-01', [1, 2])
+        incomplete = race('2024-01-02', [0, 10])
+        incomplete['exclusion'] = 'incomplete_prediction'
+        incomplete['horses'][0]['weightFeatures'] = None
+        coverage = audit.effect_coverage([complete, incomplete], 0)
+        self.assertEqual(coverage['all']['races'], 1)
+        self.assertEqual(coverage['all']['horses'], 2)
+        self.assertEqual(coverage['all']['maximum'], 2)
+        self.assertEqual(audit.effect_coverage([incomplete], 0)['all']['races'], 0)
+
     def test_holm_known_example_and_order(self):
         np.testing.assert_allclose(audit.holm([.04, .001, .03, .02]), [.06, .004, .06, .06])
         self.assertEqual(audit.holm([1, 1, 0]), [1, 1, 0])

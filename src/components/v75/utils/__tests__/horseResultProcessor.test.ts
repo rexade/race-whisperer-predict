@@ -5,6 +5,8 @@ import { makeHorseKey } from '@/services/horseIdentity';
 import type { HorseRawKmTime } from '@/services/types/kmTimeTypes';
 import type { V75RaceData } from '@/services/v75CalendarApi';
 import { processHorseResults } from '../horseResultProcessor';
+import { predictedSeconds } from '../raceRanking';
+import { buildCouponPlan } from '../couponPlan';
 
 describe('processHorseResults', () => {
   it('treats a zero raw time as missing history and keeps the result estimated', async () => {
@@ -56,5 +58,13 @@ describe('processHorseResults', () => {
     expect(result.rawKmTime).toBeUndefined();
     expect(result.modernNormalizedResult?.isEstimated).toBe(true);
     expect(result.predictedTime).toBeUndefined();
+    expect(result.timeSource).toBe('none');
+    expect(result.uncertain).toBe(true);
+    expect(result.uncertaintyReason).toBe('no_valid_samples');
+    expect(predictedSeconds(result)).toBe(Infinity);
+    const cards = Array.from({ length: 8 }, (_, i) => ({
+      ...race, raceId: `race-${i}`, horses: [result], analysisComplete: true,
+    }));
+    expect(buildCouponPlan(cards).status).toBe('incomplete');
   });
 });

@@ -25,12 +25,21 @@ directories. Git deliberately excludes generated data and reports.
 | Coupon audit | `fetch-coupon-source.ts`, `evaluate-coupons.ts`, `analyze-coupons.py` | [Audit](../docs/coupon-audit-2026-09-15.md) |
 | Prefix optimizer | `compare-coupon-optimizer.ts` | [Comparison](../docs/coupon-optimizer-2026-09-16.md) |
 | Coupon misses | `diagnose-coupon-misses.py` | [Diagnostics](../docs/coupon-diagnostics-2026-09-16.md) |
+| V44 probabilities | `calibrate-v44-probabilities.ts` | [Temporal comparison](../docs/v44-probability-calibration-2026-09-17.md) |
 | A/B/C reduced rows | `evaluate-abc-coupons.ts` | [Experiment, not active](../docs/abc-coupon-2026-09-17.md) |
 | Historical margins | `fetch-margin-experiment.ts`, `evaluate-margin-experiment.ts` | [Experiment](../docs/margin-experiment-2026-09-16.md) |
 
 `shadow-ticket.ts` is a compatibility entry point for the verified coupon audit.
 `legacy-coupon-policy.ts` reproduces the old policy for comparisons; it is not the
 current app optimizer. `archive/` contains older one-off experiments.
+
+Both `evaluate-cli.ts` and `evaluate-models.ts` require `--ratings-dataset`
+with strictly earlier, disjoint training races, or explicit
+`--no-driver-ratings` for an incomplete-model comparison. For example:
+
+```sh
+npm run evaluate:models -- holdout.json --ratings-dataset training.json
+```
 
 Paths are intentionally stable: dated protocols and source fingerprints refer
 to them. Moving scripts without updating those references would compromise

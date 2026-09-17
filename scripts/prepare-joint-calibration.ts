@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { loadDataset } from './cli-common';
 import { measurementRace } from './measurement-data';
-import { auditContexts, reweightHorses } from './weight-signal-data';
+import { auditContexts, hasCompletePredictions, reweightHorses } from './weight-signal-data';
 import { chronologicalHoldout } from '../src/services/calibration/datasetSplits';
 import { computeDriverRatings, saveDriverRatings } from '../src/services/calibration/driverRatingService';
 import { calculateDriverAdjustment } from '../src/services/modernKm/driverCalculators';
@@ -54,6 +54,10 @@ async function main() {
         continue;
       }
       const actual = await processHorseResults(race.raceData, race.rawKmTimes, DEFAULT_WEIGHTS);
+      if (!hasCompletePredictions(actual)) {
+        excluded.push({ raceId: race.raceId, reason: 'incomplete_prediction' });
+        continue;
+      }
       const byKey = new Map(actual.map(h => [horseResultKey(h), h]));
       const tieOrder = canonicalTieOrder(actual);
       const source = new Map(race.raceData.horses.map(h => [h.horseKey, h]));
@@ -74,7 +78,7 @@ async function main() {
     }
     if ((dayIndex + 1) % 50 === 0) console.log(`Compiled/verified ${dayIndex + 1}/${dataset.length} dates`);
   }
-  const tracked = execFileSync('git', ['ls-files', 'src', 'scripts', 'package-lock.json', 'tsconfig*.json'], { encoding: 'utf8' })
+  const tracked = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', 'src', 'scripts', 'package-lock.json', 'tsconfig*.json'], { encoding: 'utf8' })
     .trim().split(/\r?\n/).filter(Boolean);
   const sourceFiles = [...new Set([...tracked, 'scripts/measurement-data.ts', 'scripts/weight-signal-data.ts',
     'scripts/measure-residual.py', 'scripts/analyze-weight-signals.py', 'scripts/joint-calibration-data.ts',
@@ -82,7 +86,7 @@ async function main() {
     'scripts/evaluate-joint-calibration.ts', 'scripts/analyze-joint-calibration.py',
     'scripts/__tests__/joint-calibration.test.ts', 'scripts/test_joint_calibration.py', 'scripts/tsconfig.joint.json',
     'docs/joint-calibration-protocol-2026-09-15.md'])];
-  const manifest = { schema: 1, createdAt: new Date().toISOString(), dataset: path.resolve(SOURCE), datasetSha256: datasetSha,
+  const manifest = { schema: 2, predictionEligibility: 'complete_non_estimated_fields', createdAt: new Date().toISOString(), dataset: path.resolve(SOURCE), datasetSha256: datasetSha,
     gitHead: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(), node: process.version,
     sourceSha256: Object.fromEntries(sourceFiles.map(file => [file, sha(fs.readFileSync(file))])),
     holdoutStart, contexts, weights: DEFAULT_WEIGHTS, sourceRaces: ids.size, activeHorses,

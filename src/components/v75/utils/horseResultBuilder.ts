@@ -20,12 +20,13 @@ export const buildHorseResult = (
   rawTimeData?: HorseRawKmTime
 ): V75HorseResult => {
   // Analyze history source and calculate confidence
-  const confidenceAnalysis = analyzeHistorySource(horse, rawTimeData);
+  const confidenceAnalysis = analyzeHistorySource(horse, rawTimeData, race?.date ? new Date(race.date) : undefined);
 
   // Determine time source and uncertainty
-  let timeSource: TimeSource = "normalized";
-  let uncertain = false;
-  let uncertaintyReason: V75HorseResult["uncertaintyReason"] | undefined = undefined;
+  const displayEstimate = modernNormalizedResult?.isEstimated === true;
+  let timeSource: TimeSource = displayEstimate ? "none" : "normalized";
+  let uncertain = displayEstimate;
+  let uncertaintyReason: V75HorseResult["uncertaintyReason"] | undefined = displayEstimate ? "no_valid_samples" : undefined;
   let finalConfidence = confidenceAnalysis.confidence;
   let finalNormalizedResult = modernNormalizedResult;
 

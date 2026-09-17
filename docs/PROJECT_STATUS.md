@@ -9,6 +9,12 @@ Updated 2026-09-17.
 - Coupon planner: exact rectangular prefix allocation at the selected budget and supported stake. See [optimizer](coupon-optimizer-2026-09-16.md).
 - Corrected source extraction: preserves scratches, genuine zeros, unknown equipment and consistent units. See [data repairs](dataset-repair-2026-09-15.md).
 - Shared coupon settings drive the results and Excel export. See [UI verification](ui-polish-2026-09-16.md) and [Excel verification](excel-export-2026-09-16.md).
+- Analysis refreshes market, equipment and scratch data before scoring. Missing
+  raw histories are retried per active horse; display estimates cannot enter coupons.
+  See [prediction eligibility and replay scope](prediction-eligibility-2026-09-17.md).
+- Exact V44 V85 predictions use a separate [probability calibration](v44-probability-calibration-2026-09-17.md).
+  Historical probability scores improved slightly; higher full-card hit rates
+  are not established. Old reports predate the display-estimate exclusion.
 
 ## Offline only
 

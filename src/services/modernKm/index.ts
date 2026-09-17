@@ -48,6 +48,7 @@ import {
 import { log } from '@/lib/logger';
 import { assertResponseOk, isPersistenceApiEnabled } from '@/services/apiClient';
 import { loadBrowserDefaultWeights, parseNormalizationWeights } from './weightConfig';
+import { predictionModelId } from './modelIdentity';
 
 // Post position curves interface
 import type { DistanceBucket } from './postPositionCalculator';
@@ -273,6 +274,7 @@ export const applyModernKmNormalization = (
   return {
     rawTime: cloneKmTime(rawKmTime),
     modernNormalizedTime: modernNormalizedKmTime,
+    modelId: factors.enableTripDependencyModifier ? undefined : predictionModelId(weights, postPositionCurves),
     adjustments,
   };
 };

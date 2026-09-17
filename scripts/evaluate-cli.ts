@@ -2,25 +2,33 @@
  * CLI weight evaluator — runs evaluateWeights on a downloaded calibration dataset.
  *
  * Usage:
- *   npx tsx scripts/evaluate-cli.ts [dataset.json]
+ *   npx tsx scripts/evaluate-cli.ts [holdout.json] --ratings-dataset training.json
+ *   npx tsx scripts/evaluate-cli.ts [holdout.json] --no-driver-ratings
  */
 
-import { loadDataset } from './cli-common';
+import { pathToFileURL } from 'node:url';
+import { loadEvaluationDataset, parseEvaluationArguments } from './cli-common';
 import { NormalizationWeights } from '../src/services/modernKm/types';
+import type { PostPositionCurves } from '../src/services/modernKm';
 import { WEIGHT_PRESETS } from '../src/services/modernKm/presetWeights';
 import { CalibrationDataset, evaluateWeights, CalibrationEvaluation } from '../src/services/calibration/historicalCalibrationService';
 
-async function evaluate(dataset: CalibrationDataset, weights: NormalizationWeights, label: string): Promise<CalibrationEvaluation> {
-  const result = await evaluateWeights(dataset, weights);
+async function evaluate(dataset: CalibrationDataset, weights: NormalizationWeights, label: string,
+  curves?: PostPositionCurves): Promise<CalibrationEvaluation> {
+  const result = await evaluateWeights(dataset, weights, curves);
   console.log(
     `  ${label.padEnd(35)} Win=${(result.winAccuracy * 100).toFixed(1).padStart(5)}%  MRR=${result.winnerMRR.toFixed(3)}  Top3=${(result.topPickAccuracy * 100).toFixed(1).padStart(5)}%  Races=${result.racesEvaluated}`
   );
   return result;
 }
 
-async function main() {
-  const datasetPath = process.argv[2] || 'calibration-dataset-6mo.json';
-  const dataset = loadDataset(datasetPath);
+export async function main(args = process.argv.slice(2)) {
+  if (args.includes('--help') || args.includes('-h')) {
+    console.log('Usage: npx tsx scripts/evaluate-cli.ts [holdout.json] --ratings-dataset training.json');
+    console.log('Training dates must precede the evaluation period. Use --no-driver-ratings for an explicit driver-disabled comparison.');
+    return;
+  }
+  const dataset = loadEvaluationDataset(parseEvaluationArguments(args));
   const totalRaces = dataset.reduce((s, d) => s + d.races.length, 0);
 
   // Equal weights baseline (all = 1.0)
@@ -45,14 +53,16 @@ async function main() {
   // Evaluate all named presets
   for (const preset of WEIGHT_PRESETS) {
     const shortName = preset.name.length > 33 ? preset.name.slice(0, 33) + '…' : preset.name;
-    await evaluate(dataset, preset.weights, shortName);
+    await evaluate(dataset, preset.weights, shortName, preset.postPositionCurves);
   }
 
   console.log('─'.repeat(90));
   console.log(`\nRandom baseline: Win=${(100 / (totalRaces > 0 ? (dataset.reduce((s, d) => s + d.races.reduce((rs, r) => rs + r.raceData.horses.length, 0), 0) / totalRaces) : 10)).toFixed(1)}% (1/avg_field_size)`);
 }
 
-main().catch(err => {
-  console.error(err);
-  process.exit(1);
-});
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch(err => {
+    console.error(err);
+    process.exitCode = 1;
+  });
+}

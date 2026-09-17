@@ -52,13 +52,14 @@ describe('storeRaceAnalysisData', () => {
 
     const stored = storeRaceAnalysis.mock.calls[0][3];
     expect(stored.map((entry: { horseId: number; rank: number }) => [entry.horseId, entry.rank])).toEqual([
-      [3, 1],
-      [2, 2],
-      [1, 3],
+      [2, 1],
+      [1, 2],
+      [3, 3],
     ]);
     expect(stored.find((entry: { horseId: number }) => entry.horseId === 3)).toMatchObject({
       isEstimated: true,
       predictedTime: undefined,
+      finalScore: 999,
     });
     expect(stored.find((entry: { horseId: number }) => entry.horseId === 2)).toMatchObject({
       finalScore: 71.2,

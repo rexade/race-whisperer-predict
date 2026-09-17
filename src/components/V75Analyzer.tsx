@@ -36,6 +36,9 @@ const V75Analyzer: React.FC = () => {
   const [activeTab, setActiveTab] = useState("");
   const [showWeights, setShowWeights] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
+  const [isRefreshingAnalysis, setIsRefreshingAnalysis] = useState(false);
+  const [refreshError, setRefreshError] = useState<string | null>(null);
+  const analysisInFlight = React.useRef(false);
   const exportInFlight = React.useRef(false);
   const [selectedGame, setSelectedGame] = useState<DayGame | undefined>();
   const { toast } = useToast();
@@ -48,7 +51,7 @@ const V75Analyzer: React.FC = () => {
   const dateStr = selectedDate ? format(selectedDate, 'yyyy-MM-dd') : null;
   const { data: dayGames, isLoading: isLoadingDay, error: dayError } = useDayGames(dateStr);
   const gameType = selectedGame?.gameType ?? GAME_TYPE;
-  const { data: races, isLoading: isLoadingRaces, error: raceError } = useRaceData(dateStr, selectedGame, gameType);
+  const { data: races, isLoading: isLoadingRaces, error: raceError, refreshForAnalysis } = useRaceData(dateStr, selectedGame, gameType);
 
   const isDataReady = !!races
     && !!selectedGame
@@ -68,11 +71,12 @@ const V75Analyzer: React.FC = () => {
     reanalyzeWithNewWeights,
     clearError
   } = useV75Analysis();
+  const isAnalysisBusy = isRefreshingAnalysis || isAnalyzing;
 
   const resultGameType = analysisGameType ?? gameType;
   const couponController = useCouponPlan(v75Results, resultGameType);
   const handleExport = async () => {
-    if (!v75Results.length || isAnalyzing || exportInFlight.current) return;
+    if (!v75Results.length || isAnalysisBusy || exportInFlight.current) return;
     exportInFlight.current = true;
     setIsExporting(true);
     try {
@@ -86,11 +90,24 @@ const V75Analyzer: React.FC = () => {
     }
   };
 
-  const handleAnalyzeV75 = () => {
-    if (!selectedGame || !races || races.length !== selectedGame.raceIds.length) return;
-    clearError(); // Clear any previous errors
-    // Use the fetched data for analysis
-    runAnalysis(races, dateStr!, selectedGame.gameId, weights, postPositionCurves, selectedGame.gameType);
+  const handleAnalyzeV75 = async () => {
+    if (!selectedGame || !dateStr || !isDataReady || isAnalyzing || analysisInFlight.current) return;
+    analysisInFlight.current = true;
+    setIsRefreshingAnalysis(true);
+    setRefreshError(null);
+    clearError();
+    try {
+      const freshRaces = await refreshForAnalysis();
+      setIsRefreshingAnalysis(false);
+      await runAnalysis(freshRaces, dateStr, selectedGame.gameId, weights, postPositionCurves, selectedGame.gameType);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Kunde inte uppdatera loppdata.';
+      setRefreshError(message);
+      toast({ title: 'Loppdata kunde inte uppdateras', description: message, variant: 'destructive' });
+    } finally {
+      setIsRefreshingAnalysis(false);
+      analysisInFlight.current = false;
+    }
   };
 
   // A game belongs to its date -- keeping the old selection across a date change
@@ -179,24 +196,24 @@ const V75Analyzer: React.FC = () => {
         }
       }
       // A to analyze
-      if (e.key.toLowerCase() === "a" && !isAnalyzing && isDataReady) {
+      if (e.key.toLowerCase() === "a" && !isAnalysisBusy && isDataReady) {
         handleAnalyzeV75();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [v75Results, isAnalyzing, isDataReady, races, selectedGame, dateStr, weights, postPositionCurves]);
+  }, [v75Results, isAnalysisBusy, isDataReady, races, selectedGame, dateStr, weights, postPositionCurves]);
 
   return (
     <DebugErrorBoundary>
       <div style={{ '--analyzer-header-height': '117px' } as React.CSSProperties}>
         <AnalyzerToolbar date={selectedDate} selectedGame={selectedGame} games={dayGames ?? []}
-          loadingGames={isLoadingDay} fetching={isFetching} analyzing={isAnalyzing} ready={isDataReady}
+          loadingGames={isLoadingDay} fetching={isFetching} analyzing={isAnalysisBusy} ready={isDataReady}
           hasResults={v75Results.length > 0} onDateChange={handleDateSelect} onGameChange={handleGameSelect}
           onAnalyze={handleAnalyzeV75} onSettings={() => setShowWeights(true)}
           exporting={isExporting} onExport={handleExport} />
-        {isAnalyzing && <div role="status" className="border-b border-border bg-muted/30">
-          <div className="max-w-6xl mx-auto px-3 sm:px-6 py-3"><ProgressStrip progress={progress} label={currentTask || 'Analyserar...'} /></div>
+        {isAnalysisBusy && <div role="status" className="border-b border-border bg-muted/30">
+          <div className="max-w-6xl mx-auto px-3 sm:px-6 py-3"><ProgressStrip progress={isRefreshingAnalysis ? 0 : progress} label={isRefreshingAnalysis ? 'Uppdaterar loppdata...' : currentTask || 'Analyserar...'} /></div>
         </div>}
         <AnalyzerLayout>
           {v75Results.length === 0 && !error && (
@@ -212,9 +229,9 @@ const V75Analyzer: React.FC = () => {
             <ErrorDisplay error={dayError ? `Kunde inte hämta dagens spel: ${dayError.message}` : `Kunde inte hämta lopp: ${raceError?.message}`} />
             <Button variant="outline" size="sm" onClick={() => handleDateSelect(undefined)}><RefreshCw className="h-4 w-4 mr-2" />Byt datum</Button>
           </section>}
-          {error && <section role="alert" className="border-l-2 border-destructive pl-4 space-y-3">
-            <ErrorDisplay error={error} />
-            <Button variant="outline" size="sm" onClick={clearError}><RefreshCw className="h-4 w-4 mr-2" />Stäng felmeddelandet</Button>
+          {(error || refreshError) && <section role="alert" className="border-l-2 border-destructive pl-4 space-y-3">
+            <ErrorDisplay error={refreshError || error} />
+            <Button variant="outline" size="sm" onClick={() => { setRefreshError(null); clearError(); }}><RefreshCw className="h-4 w-4 mr-2" />Stäng felmeddelandet</Button>
           </section>}
           {v75Results.length > 0 && <>
             <V75Summary races={v75Results} analysisDate={analysisDate} gameType={analysisGameType ?? gameType} />

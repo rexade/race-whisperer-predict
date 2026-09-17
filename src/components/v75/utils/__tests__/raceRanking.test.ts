@@ -39,6 +39,16 @@ describe('sortByPrediction / winnerMargin', () => {
     expect(winnerMargin(sortByPrediction([mk(1, 72)]))).toBeUndefined();
   });
 
+  it('excludes display-only estimates from predictions regardless of their displayed time', () => {
+    const known = mk(1, 72);
+    const estimate = mk(2, 60);
+    estimate.modernNormalizedResult.isEstimated = true;
+
+    expect(sortByPrediction([estimate, known])).toEqual([known]);
+    expect(RaceScoreCalculator.calculateScoresAndRanks([estimate, known]).map(h => [h.horseId, h.finalScore]))
+      .toEqual([[1, 72], [2, 999]]);
+  });
+
   it('uses the same uncertainty-aware order for display and persisted horse ranks', () => {
     const uncertainLeader = { ...mk(1, 71), uncertain: true };
     const reliableRunner = mk(2, 71.1);

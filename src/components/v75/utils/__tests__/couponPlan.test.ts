@@ -71,6 +71,14 @@ describe('coupon planner', () => {
     expect(buildCouponPlan(couponRaces(), { budgetKr: 100, restrictSingles: true }).status).toBe('infeasible');
   });
 
+  it('rejects a complete-looking card containing a display-only fallback', () => {
+    const races = couponRaces();
+    races[0].horses[5].modernNormalizedResult.isEstimated = true;
+
+    expect(buildCouponPlan(races).status).toBe('incomplete');
+    expect(coveragePlan(races).size).toBe(0);
+  });
+
   it('rejects unsupported games, reduced stakes outside V85, and invalid budgets', () => {
     expect(buildCouponPlan(couponRaces(), { gameType: 'vinnare' }).status).toBe('unsupported');
     expect(buildCouponPlan(couponRaces(), { gameType: 'V86', stake: 0.5 }).status).toBe('invalid-stake');

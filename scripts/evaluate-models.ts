@@ -2,10 +2,11 @@
  * Compare model presets against a named calibration dataset.
  *
  * Usage:
- *   npm run evaluate:models -- [holdout.json] [--ratings-dataset training.json]
+ *   npm run evaluate:models -- [holdout.json] --ratings-dataset training.json
+ *   npm run evaluate:models -- [holdout.json] --no-driver-ratings
  */
 
-import { loadDataset, primeDriverRatings } from './cli-common';
+import { loadEvaluationDataset, parseEvaluationArguments, type EvaluationArguments } from './cli-common';
 import * as fs from 'fs';
 import * as path from 'path';
 import { CalibrationDataset } from '../src/services/calibration/historicalCalibrationService';
@@ -221,10 +222,12 @@ function promotionCandidate(results: ModelMetrics[]): ModelMetrics | undefined {
     )[0];
 }
 
-function writeReport(datasetPath: string, range: string, results: ModelMetrics[]): string {
+function writeReport(inputs: EvaluationArguments, range: string, results: ModelMetrics[]): string {
   const report = {
     evaluatedAt: new Date().toISOString(),
-    dataset: datasetPath,
+    dataset: inputs.datasetPath,
+    ratingsDataset: inputs.ratingsDatasetPath,
+    driverRatingsEnabled: inputs.ratingsDatasetPath !== null,
     dateRange: range,
     modelCount: results.length,
     rule: 'No model becomes default unless it beats DEFAULT on a named holdout set.',
@@ -246,32 +249,17 @@ function writeReport(datasetPath: string, range: string, results: ModelMetrics[]
 
 async function main() {
   if (process.argv.includes('--help') || process.argv.includes('-h')) {
-    console.log('Usage: npm run evaluate:models -- [holdout.json] [--ratings-dataset training.json]');
+    console.log('Usage: npm run evaluate:models -- [holdout.json] --ratings-dataset training.json');
     console.log('');
     console.log('Compares DEFAULT and every configured weight preset on a named holdout dataset.');
+    console.log('Training dates must precede the evaluation period. Use --no-driver-ratings for an explicit driver-disabled comparison.');
     console.log('Outputs win-pick %, top-pick top-3 %, winner top-3/top-5 %, MRR, rank MAE, ROI when final odds are available, race count, and date range.');
     return;
   }
 
-  const args = process.argv.slice(2);
-  const ratingsDatasetIndex = args.indexOf('--ratings-dataset');
-  const ratingsDatasetPath = ratingsDatasetIndex >= 0 ? args[ratingsDatasetIndex + 1] : undefined;
-  if (ratingsDatasetIndex >= 0 && !ratingsDatasetPath) {
-    throw new Error('--ratings-dataset requires a path');
-  }
-  const positional = args.filter((arg, index) =>
-    arg !== '--ratings-dataset'
-      && (ratingsDatasetIndex < 0 || index !== ratingsDatasetIndex + 1)
-  );
-  const datasetPath = positional[0] || 'calibration-dataset-6mo.json';
-  const dataset = loadDataset(datasetPath, { primeDriverRatings: false });
-  if (ratingsDatasetPath) {
-    const ratingsDataset = loadDataset(ratingsDatasetPath, { primeDriverRatings: false });
-    primeDriverRatings(ratingsDataset);
-  } else {
-    primeDriverRatings([]);
-    console.warn('Driver empirical ratings disabled: pass --ratings-dataset with training-only data to enable them.');
-  }
+  const inputs = parseEvaluationArguments(process.argv.slice(2));
+  const datasetPath = inputs.datasetPath;
+  const dataset = loadEvaluationDataset(inputs);
   const range = dateRange(dataset);
   const candidates = uniqueModels();
   const results: ModelMetrics[] = [];
@@ -315,7 +303,7 @@ async function main() {
     console.log(`Place leader: ${place.name}  PickT3=${pct(place.top3Rate)}  Win=${pct(place.winRate)}`);
   }
 
-  const reportPath = writeReport(datasetPath, range, results);
+  const reportPath = writeReport(inputs, range, results);
 
   console.log('');
   console.log(`Saved report: ${reportPath}`);

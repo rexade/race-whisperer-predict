@@ -83,7 +83,8 @@ export function computeConfidence(metrics: ConfidenceMetrics): number {
  */
 export function analyzeHistorySource(
   horse: HorseHistoryInput,
-  rawTimeData?: HorseRawKmTime
+  rawTimeData?: HorseRawKmTime,
+  referenceDate: Date = new Date()
 ): ConfidenceResult {
   const statistics = horse.statistics;
   const rawSamples = Math.max(
@@ -113,7 +114,7 @@ export function analyzeHistorySource(
   if (rawTimeData?.newestRecordDate) {
     const lastStartMs = Date.parse(rawTimeData.newestRecordDate);
     if (Number.isFinite(lastStartMs)) {
-      daysSinceLastStart = Math.max(0, Math.floor((Date.now() - lastStartMs) / (1000 * 60 * 60 * 24)));
+      daysSinceLastStart = Math.max(0, Math.floor((referenceDate.getTime() - lastStartMs) / (1000 * 60 * 60 * 24)));
     }
   }
   

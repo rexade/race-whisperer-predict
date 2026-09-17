@@ -184,12 +184,13 @@ def paired(model, reference, infer=False):
 
 
 def effect_coverage(races, index):
+    races = [r for r in races if all(h.get('weightFeatures') is not None for h in r['horses'])]
     def count(rows):
         _, varied = centered_feature(rows, index)
         values = [h['weightFeatures'][index] for r in rows for h in r['horses']]
         return {'races': len(rows), 'horses': len(values), 'variedRaces': varied,
                 'nonzeroHorses': sum(abs(v) > 1e-12 for v in values),
-                'minimum': min(values), 'maximum': max(values)}
+                'minimum': min(values) if values else None, 'maximum': max(values) if values else None}
     return {'all': count(races), 'byYear': {year: count([r for r in races if r['date'][:4] == year])
                                            for year in sorted({r['date'][:4] for r in races})}}
 

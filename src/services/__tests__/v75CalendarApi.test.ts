@@ -154,6 +154,53 @@ describe('v75CalendarApi contracts', () => {
     });
   });
 
+  it('refreshes race and game inputs together before analysis', async () => {
+    const payload: any = racePayload();
+    payload.starts[0].scratched = true;
+    payload.starts[0].shoes = { reported: true, front: { hasShoe: false }, back: { hasShoe: true } };
+    vi.mocked(fetchRaceById).mockResolvedValue(payload);
+    vi.mocked(fetch).mockResolvedValue({
+      ok: true,
+      json: async () => ({ races: [{ id: 'race-1', starts: [{ number: 7,
+        pools: { vinnare: { odds: 220 }, V75: { betDistribution: 4100 } },
+      }] }] }),
+    } as Response);
+
+    const [race] = await fetchRaceDataForGame('2024-03-02', gameInfo, 'V75', {
+      forceRefresh: true, requireGameData: true,
+    });
+
+    expect(fetchRaceById).toHaveBeenCalledWith('race-1', { forceRefresh: true });
+    expect(fetch).toHaveBeenCalledWith('/api/atg/games/game-1', { cache: 'no-store' });
+    expect(race.horses[0]).toMatchObject({ scratched: true, liveOdds: 2.2, betDistribution: 41,
+      shoes: { front: false, back: true } });
+  });
+
+  it.each(['network', 'http', 'incomplete', 'missing-horse'] as const)('rejects %s game refresh failure instead of silently dropping market inputs', async failure => {
+    vi.mocked(fetchRaceById).mockResolvedValue(racePayload());
+    if (failure === 'network') vi.mocked(fetch).mockRejectedValue(new Error('Disconnected'));
+    if (failure === 'http') vi.mocked(fetch).mockResolvedValue({ ok: false, statusText: 'Unavailable' } as Response);
+    if (failure === 'incomplete') vi.mocked(fetch).mockResolvedValue({ ok: true, json: async () => ({ races: [] }) } as Response);
+    if (failure === 'missing-horse') vi.mocked(fetch).mockResolvedValue({ ok: true,
+      json: async () => ({ races: [{ id: 'race-1', starts: [{ number: 8 }] }] }),
+    } as Response);
+
+    await expect(fetchRaceDataForGame('2024-03-02', gameInfo, 'V75', {
+      forceRefresh: true, requireGameData: true,
+    })).rejects.toThrow();
+  });
+
+  it('preserves a scratch reported by the more recently fetched game endpoint', async () => {
+    vi.mocked(fetchRaceById).mockResolvedValue(racePayload());
+    vi.mocked(fetch).mockResolvedValue({ ok: true,
+      json: async () => ({ races: [{ id: 'race-1', starts: [{ number: 7, scratched: true }] }] }),
+    } as Response);
+    const [race] = await fetchRaceDataForGame('2024-03-02', gameInfo, 'V75', {
+      forceRefresh: true, requireGameData: true,
+    });
+    expect(race.horses[0].scratched).toBe(true);
+  });
+
   it('keeps the API earnings-per-start unit and prefers the explicit value', () => {
     const start = racePayload().starts[0];
     Object.assign(start.horse.statistics.life, { starts: 94, earnings: 390921800, earningsPerStart: 4158742 });

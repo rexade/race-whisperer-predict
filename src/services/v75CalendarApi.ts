@@ -272,7 +272,8 @@ const finiteNumberOr = (value: unknown, fallback: number): number =>
 export const fetchRaceDataForGame = async (
   date: string,
   gameInfo: V75GameInfo,
-  gameType: GameType = GAME_TYPE
+  gameType: GameType = GAME_TYPE,
+  options: { forceRefresh?: boolean; requireGameData?: boolean } = {}
 ): Promise<V75RaceData[]> => {
   log.info(`\n=== 🏇 Starting ${gameType} Race Data Fetch for ${date} ===`);
   log.info(`✅ Using existing game info: ${gameInfo.gameId}`);
@@ -284,7 +285,7 @@ export const fetchRaceDataForGame = async (
   const results = await Promise.allSettled(
     gameInfo.raceIds.map(async (raceId, index) => {
       log.debug(`\n--- 🔍 Fetching race ${index + 1}/${gameInfo.raceIds.length}: ${raceId} ---`);
-      return fetchRaceById(raceId) as Promise<any>;
+      return fetchRaceById(raceId, { forceRefresh: options.forceRefresh }) as Promise<any>;
     })
   );
 
@@ -354,11 +355,27 @@ export const fetchRaceDataForGame = async (
 
   // Market signals (vinnare odds, betDistribution) only exist in the game
   // payload — the per-race endpoint has no pools. One extra fetch per game
-  // enriches every horse; failure is non-fatal (races stay usable without it).
+  // enriches every horse. Browsing can tolerate missing pools; a requested
+  // analysis refresh must finish successfully before its inputs can be used.
   try {
-    const gameResp = await fetch(`/api/atg/games/${gameInfo.gameId}`);
+    const gameResp = await fetch(
+      `/api/atg/games/${gameInfo.gameId}`,
+      options.forceRefresh ? { cache: 'no-store' } : undefined
+    );
+    if (!gameResp.ok && options.requireGameData) {
+      throw new Error(`Failed to refresh ${gameType} market data: ${gameResp.statusText}`);
+    }
     if (gameResp.ok) {
       const game = await gameResp.json();
+      if (options.requireGameData) {
+        const complete = Array.isArray(game.races) && v75Races.every(race => {
+          const gameRace = game.races.find((gr: any) => gr.id === race.raceId);
+          return Array.isArray(gameRace?.starts) && race.horses.every(horse =>
+            horse.scratched === true || gameRace.starts.some((start: any) =>
+              (start.number ?? start.postPosition) === horse.startNumber));
+        });
+        if (!complete) throw new Error(`Incomplete ${gameType} market data for ${date}`);
+      }
       for (const gr of game.races ?? []) {
         const race = v75Races.find(r => r.raceId === gr.id);
         if (!race) continue;
@@ -366,6 +383,7 @@ export const fetchRaceDataForGame = async (
           const marketStartNumber = st.number ?? st.postPosition;
           const horse = race.horses.find(h => h.startNumber === marketStartNumber);
           if (!horse) continue;
+          if (st.scratched === true) horse.scratched = true;
           const rawOdds = st.pools?.vinnare?.odds;
           if (typeof rawOdds === 'number' && rawOdds > 0) horse.liveOdds = rawOdds / 100;
           const marking = Object.values(st.pools ?? {}).find((p: any) => p && typeof p.betDistribution === 'number') as any;
@@ -373,7 +391,8 @@ export const fetchRaceDataForGame = async (
         }
       }
     }
-  } catch {
+  } catch (error) {
+    if (options.requireGameData) throw error;
     log.warn('Game pools fetch failed — liveOdds/betDistribution unavailable for this game');
   }
 

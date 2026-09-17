@@ -14,6 +14,7 @@ import { horseResultKey } from './horseResultIdentity';
 export const UNCERTAINTY_PENALTY_SECONDS = 0.2;
 
 export const predictedSeconds = (h: V75HorseResult): number => {
+  if (h.modernNormalizedResult?.isEstimated === true) return Number.POSITIVE_INFINITY;
   const t = h.modernNormalizedResult?.modernNormalizedTime;
   if (!t) return Number.POSITIVE_INFINITY;
 

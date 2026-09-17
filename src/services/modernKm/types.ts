@@ -4,6 +4,8 @@ import { KmTime } from '../types/kmTimeTypes';
 export interface ModernKmNormalizedResult {
   rawTime: KmTime;
   modernNormalizedTime: KmTime;
+  /** Scoring identity used to select a matching probability calibration. */
+  modelId?: string;
   /** Exact weight-independent inputs used for this prediction.
    * Persisting these keeps interactive reanalysis identical to the initial run. */
   normalizationFactors?: ModernNormalizationFactors;

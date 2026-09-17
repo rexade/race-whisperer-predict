@@ -53,7 +53,12 @@ export const calculateRawKmTimesForRaceWithId = async (
       log.debug(`Processing horse ${i + 1}/${starts.length}: ${horseName} (ID: ${horseId})`);
 
       log.debug(`[KmTimeProcessor] Fetching historical data for ${horseName}...`);
-      const historicalData = await fetchHorseHistoricalData(raceId, startNumber);
+      let historicalData: Awaited<ReturnType<typeof fetchHorseHistoricalData>> | null = null;
+      try {
+        historicalData = await fetchHorseHistoricalData(raceId, startNumber);
+      } catch (error) {
+        log.warn(`[KmTimeProcessor] Detail history unavailable for ${horseName}; trying the existing extended fallback`, error);
+      }
 
       log.debug(`[KmTimeProcessor] Historical data fetch result for ${horseName}:`, {
         hasData: !!historicalData,
@@ -111,7 +116,7 @@ export const calculateRawKmTimesForRaceWithId = async (
       }
 
       // ❺ If still nothing after ALL fallbacks, mark zero and continue
-      if (!records || records.length === 0) {
+      if ((!records || records.length === 0) && emergencyRecords.length === 0) {
         log.debug(`[KmTimeProcessor] NO HISTORICAL DATA - Horse ${horseName} (Post ${postPosition})`);
         log.debug(`[KmTimeProcessor] Data check: historicalData=${!!historicalData}, horse=${!!historicalData?.horse}, results=${!!historicalData?.horse?.results}, records=${!!historicalData?.horse?.results?.records}`);
         log.debug(`[KmTimeProcessor] Records length: ${historicalData?.horse?.results?.records?.length || 0}`);

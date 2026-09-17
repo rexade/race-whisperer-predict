@@ -7,6 +7,7 @@
   },
   "include": [
     "coupon-audit-data.ts", "evaluate-coupons.ts", "fetch-coupon-source.ts", "shadow-ticket.ts", "compare-coupon-optimizer.ts",
-    "__tests__/coupon-audit.test.ts"
+    "calibrate-v44-probabilities.ts", "probability-calibration.ts",
+    "__tests__/coupon-audit.test.ts", "__tests__/probability-calibration.test.ts"
   ]
 }
