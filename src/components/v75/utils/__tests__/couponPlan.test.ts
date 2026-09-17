@@ -1,80 +1,90 @@
 import { describe, expect, it } from 'vitest';
-import { coveragePlan, DEFAULT_BUDGET_KR, SPIK_MAX_ODDS } from '../couponPlan';
+import { allocateCouponCoverage, buildCouponPlan, COUPON_TEMPERATURE, coveragePlan, COUPON_RULES } from '../couponPlan';
+import type { V75RaceResult } from '../../types/raceResultTypes';
+import type { GameType } from '@/config/game';
 
-/** Minimal shape of what the analyser produces, enough to rank and cover. */
-const horse = (seconds: number, n: number, liveOdds?: number) => ({
-  horseKey: `h${n}`,
-  liveOdds,
-  startNumber: n,
-  postPosition: n,
-  modernNormalizedResult: {
-    modernNormalizedTime: { minutes: Math.floor(seconds / 60), seconds: Math.floor(seconds % 60), tenths: Math.round((seconds % 1) * 10) },
-  },
-});
+const couponRaces = (length = 8): V75RaceResult[] => Array.from({ length }, (_, i) => ({
+  raceId: `r${i}`, raceNumber: i + 1, analysisComplete: true, name: `Lopp ${i + 1}`,
+  track: 'Solvalla', distance: 2140, startMethod: 'auto', prize: 100000,
+  horses: Array.from({ length: 6 }, (_, n) => ({
+    horseKey: `r${i}-h${n}`, horseName: `Horse ${n + 1}`, horseId: i * 10 + n,
+    startNumber: n + 1, postPosition: n + 1, liveOdds: 4,
+    modernNormalizedResult: { modernNormalizedTime: { minutes: 1, seconds: 12 + n, tenths: 0 } },
+  })) as V75RaceResult['horses'],
+}));
 
-const race = (raceId: string, gaps: number[], topOdds?: number) => ({
-  raceId,
-  analysisComplete: true,
-  horses: gaps.map((g, i) => horse(72 + g, i + 1, i === 0 ? topOdds : undefined)),
-});
-
-describe('coveragePlan', () => {
-  it('covers the open leg deeper than the settled one', () => {
-    // The whole reason the ticket layer exists: a leg where the model has a
-    // clear leader does not deserve the same money as one where it does not.
-    // Eight legs, so 500 rows is genuinely scarce and the allocator has to
-    // choose. With only two legs it can afford every horse in both and the
-    // trade-off never appears.
-    const settled = race('r-settled', [0, 4.0, 5.0, 6.0, 7.0, 8.0]);
-    const open = race('r-open', [0, 0.1, 0.2, 0.4, 0.6, 0.9]);
-    const middling = Array.from({ length: 6 }, (_, i) => race(`r${i}`, [0, 0.8, 1.4, 2.0, 2.6, 3.2]));
-
-    const plan = coveragePlan([settled, open, ...middling] as never, DEFAULT_BUDGET_KR);
-
-    expect(plan.get('r-open')!).toBeGreaterThan(plan.get('r-settled')!);
+describe('coupon planner', () => {
+  it('keeps calibration unchanged and defaults to free singles/full stake', () => {
+    expect(COUPON_TEMPERATURE).toBe(2.869);
+    const legs = [{ probabilities: [0.99, 0.01], topOdds: 4 }, { probabilities: [0.6, 0.4], topOdds: 4 }];
+    expect(allocateCouponCoverage(legs, { budgetKr: 1 })).toEqual([1, 2]);
+    expect(allocateCouponCoverage(legs, { budgetKr: 1, restrictSingles: true })).toEqual([]);
   });
 
-  it('keeps the whole coupon inside the budget', () => {
-    const races = Array.from({ length: 8 }, (_, i) => race(`r${i}`, [0, 0.3, 0.5, 0.8, 1.2, 1.6]));
-
-    const plan = coveragePlan(races as never, DEFAULT_BUDGET_KR);
-    const rows = [...plan.values()].reduce((a, b) => a * b, 1);
-
-    expect(rows).toBeLessThanOrEqual(DEFAULT_BUDGET_KR / 0.5);
-    [...plan.values()].forEach(n => expect(n).toBeGreaterThanOrEqual(1));
+  it('makes the odds restriction opt-in and fails closed on unknown odds', () => {
+    for (const topOdds of [undefined, 0, 1, NaN, Infinity, 2.01]) {
+      const legs = [{ topOdds, probabilities: [0.99, 0.01] }];
+      expect(allocateCouponCoverage(legs, { budgetKr: 0.5 })).toEqual([1]);
+      expect(allocateCouponCoverage(legs, { budgetKr: 0.5, restrictSingles: true })).toEqual([]);
+    }
+    expect(allocateCouponCoverage([{ topOdds: 2, probabilities: [0.99, 0.01] }], { budgetKr: 0.5, restrictSingles: true })).toEqual([1]);
   });
 
-  it('leaves a leg that failed to analyse at a single horse', () => {
-    // Covering a leg we could not rank would spend rows on an arbitrary order.
-    const races = [race('r-ok', [0, 0.2, 0.4]), { raceId: 'r-bad', analysisComplete: false, horses: [] }];
-
-    const plan = coveragePlan(races as never, DEFAULT_BUDGET_KR);
-
-    expect(plan.get('r-bad')).toBe(1);
+  it('computes both 250 kr modes from the same card within budget', () => {
+    const races = couponRaces();
+    const full = buildCouponPlan(races);
+    const half = buildCouponPlan(races, { stake: 0.5 });
+    if (full.status !== 'ready' || half.status !== 'ready') throw Error('No coupon');
+    expect(full.rowCostKr).toBe(0.5);
+    expect(half.rowCostKr).toBe(0.25);
+    expect(full.rows).toBeLessThanOrEqual(500);
+    expect(half.rows).toBeLessThanOrEqual(1000);
+    expect(half.costKr).toBeLessThanOrEqual(250);
+    expect(half.predictedAllCorrect).toBeGreaterThanOrEqual(full.predictedAllCorrect);
+    expect(coveragePlan(races)).toEqual(full.coverage);
+    for (const [i, selection] of half.selections.entries()) expect(selection.numbers).toEqual(Array.from({ length: half.counts[i] }, (_, n) => n + 1));
   });
 
-  it('refuses to single a leg whose top pick is not short enough', () => {
-    // The spik decision belongs to the price, not the model's margin. Measured
-    // on 603 holdout legs: a top pick at odds <= 2.0 holds 56.3%, one at longer
-    // odds far less, and the model's own margin is the weaker signal of the two.
-    const wideOpen = Array.from({ length: 6 }, (_, i) => race(`r${i}`, [0, 0.9, 1.5, 2.1, 2.7, 3.3]));
-    // Derived from the threshold so moving it cannot silently void this test.
-    const dominant = race('r-dominant', [0, 5.0, 6.0, 7.0, 8.0, 9.0], SPIK_MAX_ODDS + 1);
-    const shortPriced = race('r-short', [0, 5.0, 6.0, 7.0, 8.0, 9.0], SPIK_MAX_ODDS - 0.5);
-
-    const plan = coveragePlan([dominant, shortPriced, ...wideOpen] as never, DEFAULT_BUDGET_KR);
-
-    expect(plan.get('r-short')).toBe(1);
-    expect(plan.get('r-dominant')!).toBeGreaterThanOrEqual(2);
+  it('does money arithmetic in ore and observes the reduced-stake row cap', () => {
+    const legs = Array.from({ length: 8 }, () => ({ probabilities: Array.from({ length: 10 }, () => 0.1) }));
+    expect(allocateCouponCoverage([{ probabilities: [0.5, 0.5] }], { stake: 0.7, budgetKr: 0.7 })).toEqual([2]);
+    expect(allocateCouponCoverage(legs, { stake: 0.3, budgetKr: 10000 }).reduce((a, b) => a * b, 1)).toBeLessThanOrEqual(4000);
   });
 
-  it('still singles a leg when the price is unknown, rather than refusing', () => {
-    // Odds are missing until the pools open. Falling back to a refusal would
-    // make every early analysis spikeless and unusable.
-    const legs = Array.from({ length: 8 }, (_, i) => race(`r${i}`, i === 0 ? [0, 6, 7, 8, 9, 10] : [0, 0.4, 0.8, 1.2, 1.6, 2.0]));
+  it('does not invent singles for missing races, predictions or duplicate starters', () => {
+    const variants = [couponRaces(7), couponRaces(), couponRaces(), couponRaces(), couponRaces()];
+    variants[1][0].analysisComplete = false;
+    variants[2][0].horses[0].modernNormalizedResult = undefined;
+    variants[3][0].horses[0].startNumber = 2;
+    variants[4][0].raceId = 'r1';
+    for (const races of variants) {
+      expect(buildCouponPlan(races).status).toBe('incomplete');
+      expect(coveragePlan(races).size).toBe(0);
+    }
+  });
 
-    const plan = coveragePlan(legs as never, DEFAULT_BUDGET_KR);
+  it('accepts a one-horse field but not an infeasible restriction', () => {
+    const races = couponRaces();
+    races[0].horses = races[0].horses.slice(0, 1);
+    expect(buildCouponPlan(races).status).toBe('ready');
+    expect(buildCouponPlan(races, { restrictSingles: true }).status).toBe('infeasible');
+    expect(buildCouponPlan(couponRaces(), { budgetKr: 100, restrictSingles: true }).status).toBe('infeasible');
+  });
 
-    expect(plan.get('r0')).toBe(1);
+  it('rejects unsupported games, reduced stakes outside V85, and invalid budgets', () => {
+    expect(buildCouponPlan(couponRaces(), { gameType: 'vinnare' }).status).toBe('unsupported');
+    expect(buildCouponPlan(couponRaces(), { gameType: 'V86', stake: 0.5 }).status).toBe('invalid-stake');
+    for (const budgetKr of [0, -1, NaN, Infinity, 10001, 1.001]) expect(buildCouponPlan(couponRaces(), { budgetKr }).status).toBe('invalid-budget');
+    expect(buildCouponPlan(couponRaces(), { budgetKr: 0.49 }).status).toBe('infeasible');
+  });
+
+  it('uses the actual product row price and required leg count', () => {
+    for (const [gameType, rules] of Object.entries(COUPON_RULES)) {
+      const plan = buildCouponPlan(couponRaces(rules.legs), { gameType: gameType as GameType });
+      if (plan.status !== 'ready') throw Error('No coupon');
+      expect(plan.rowCostKr).toBe(rules.rowCostOre / 100);
+      expect(plan.costKr).toBe(plan.rows * rules.rowCostOre / 100);
+      expect(plan.costKr).toBeLessThanOrEqual(250);
+    }
   });
 });

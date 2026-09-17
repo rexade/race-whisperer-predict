@@ -7,18 +7,11 @@
  * contract the ticket engine depends on: the model owns who is best, the
  * ticket engine only decides how deep to cover.
  *
- * Temperature is the only fitted parameter, and deliberately so. A second
- * (shape) parameter was measured and cut: it bought 1.8 of training
- * log-likelihood, changed no actual coupon outcome (2/65 either way), and
- * inflated the predicted hit rate from 3.00% to 4.41% against a realised 3.1%.
- * It made the number lie without making the ticket better.
- *
- * Monotone in predicted time, so it cannot reorder the field however it is
- * fitted - that is the contract the prediction layer depends on.
+ * Calibration quality must be validated separately from allocation accuracy.
  */
 export const calibrateWinProbabilities = (predictedSeconds: number[], temperature: number): number[] => {
   // Faster is better, so time enters negatively. Shift by the fastest before
-  // exponentiating; raw exp(-72/1.5) underflows to zero and loses the field.
+  // exponentiating to keep the computation numerically stable.
   const fastest = Math.min(...predictedSeconds);
   const e = predictedSeconds.map(s => Math.exp(-(s - fastest) / temperature));
   const total = e.reduce((a, b) => a + b, 0);
@@ -33,48 +26,54 @@ export const calibrateWinProbabilities = (predictedSeconds: number[], temperatur
  * It never reorders anything - it only ever takes the top n of an order the
  * model already fixed.
  *
- * Both quantities are multiplicative across legs (hit probability multiplies,
- * so does cost), so the trade is linear in logs and greedy on
- * d(log hit) / d(log rows) is the natural rule: repeatedly buy the cheapest
- * probability on offer until the budget is gone. An even spread is almost
- * always wrong - a near-settled leg and a wide-open one deserve very different
- * money for the same rows.
+ * Dynamic programming keeps the best log probability for each exact integer
+ * row product. Equal-cost inferior prefixes cannot improve any later leg.
+ * This is optimal for the supplied rankings/probabilities assuming independent
+ * legs, not a guarantee about real outcomes. Returns [] if no coupon fits.
  */
 export const allocateBudget = (
   legProbabilities: number[][],
   maxRows: number,
   minCover?: number[],
 ): number[] => {
-  // A floor per leg, so a caller can bar a leg from being singled without
-  // touching the ranking. Used to keep the spik decision on the top pick's
-  // price rather than on the model's own margin.
-  const counts = legProbabilities.map((leg, i) =>
-    Math.min(Math.max(minCover?.[i] ?? 1, 1), leg.length));
-  // Cumulative probability that leg i is covered by its top n horses.
-  const covered = (leg: number[], n: number) =>
-    leg.slice(0, n).reduce((a, b) => a + b, 0);
-
-  let rows = counts.reduce((a, b) => a * b, 1);
-  for (;;) {
-    let bestLeg = -1;
-    let bestRatio = 0;
-    for (let i = 0; i < legProbabilities.length; i++) {
-      const leg = legProbabilities[i];
-      const n = counts[i];
-      if (n >= leg.length) continue;
-      const rowsAfter = (rows / n) * (n + 1);
-      if (rowsAfter > maxRows) continue;
-
-      const now = covered(leg, n);
-      const next = covered(leg, n + 1);
-      if (next <= now || now <= 0) continue;
-
-      // Gain in log hit-probability per unit of log cost.
-      const ratio = Math.log(next / now) / Math.log((n + 1) / n);
-      if (ratio > bestRatio) { bestRatio = ratio; bestLeg = i; }
-    }
-    if (bestLeg < 0) return counts;
-    rows = (rows / counts[bestLeg]) * (counts[bestLeg] + 1);
-    counts[bestLeg]++;
+  if (!Number.isFinite(maxRows) || maxRows < 0 || maxRows > Number.MAX_SAFE_INTEGER) {
+    throw new RangeError('Invalid row budget');
   }
+  if (minCover && (minCover.length !== legProbabilities.length || minCover.some(n => !Number.isSafeInteger(n) || n < 1))) {
+    throw new RangeError('Invalid coverage floors');
+  }
+  const cumulative = legProbabilities.map(leg => {
+    if (!leg.length || leg.some(p => !Number.isFinite(p) || p < 0 || p > 1)
+      || Math.abs(leg.reduce((a, b) => a + b, 0) - 1) > 1e-9) {
+      throw new RangeError('Invalid probability distribution');
+    }
+    let sum = 0;
+    return leg.map(p => Math.log(sum += p));
+  });
+  if (!legProbabilities.length) return [];
+  const limit = Math.floor(maxRows);
+  type State = { logProbability: number; counts: number[] };
+  let states = new Map<number, State>([[1, { logProbability: 0, counts: [] }]]);
+  for (let i = 0; i < cumulative.length; i++) {
+    const next = new Map<number, State>();
+    for (const [rows, state] of states) {
+      const upper = Math.min(cumulative[i].length, Math.floor(limit / rows));
+      for (let n = minCover?.[i] ?? 1; n <= upper; n++) {
+        const cost = rows * n;
+        const logProbability = state.logProbability + cumulative[i][n - 1];
+        const existing = next.get(cost);
+        if (!existing || logProbability > existing.logProbability) {
+          next.set(cost, { logProbability, counts: [...state.counts, n] });
+        }
+      }
+    }
+    states = next;
+    if (!states.size) return [];
+  }
+  let best: State | undefined;
+  // Cheaper coupons win exact probability ties. No extra rows for zero gain.
+  for (const [, state] of [...states].sort(([a], [b]) => a - b)) {
+    if (!best || state.logProbability > best.logProbability) best = state;
+  }
+  return best?.counts ?? [];
 };

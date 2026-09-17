@@ -36,6 +36,61 @@ describe('calibrateWinProbabilities', () => {
 });
 
 describe('allocateBudget', () => {
+  const probability = (legs: number[][], counts: number[]) =>
+    counts.reduce((p, n, i) => p * legs[i].slice(0, n).reduce((a, b) => a + b, 0), 1);
+
+  it('matches exhaustive search on 300 seeded fields, budgets and floors', () => {
+    let seed = 20260916;
+    const random = () => ((seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 2 ** 32);
+    for (let sample = 0; sample < 300; sample++) {
+      const legs = Array.from({ length: 2 + Math.floor(random() * 4) }, () => {
+        const weights = Array.from({ length: 2 + Math.floor(random() * 4) }, () => 0.01 + random());
+        const sum = weights.reduce((a, b) => a + b, 0);
+        return weights.sort((a, b) => b - a).map(w => w / sum);
+      });
+      const floors = legs.map(() => random() < 0.3 ? 2 : 1);
+      const budget = 1 + Math.floor(random() * 150);
+      let best = -1;
+      const visit = (counts: number[], rows: number) => {
+        if (rows > budget) return;
+        if (counts.length === legs.length) { best = Math.max(best, probability(legs, counts)); return; }
+        for (let n = floors[counts.length]; n <= legs[counts.length].length; n++) visit([...counts, n], rows * n);
+      };
+      visit([], 1);
+      const actual = allocateBudget(legs, budget, floors);
+      if (best < 0) expect(actual).toEqual([]);
+      else {
+        expect(actual.reduce((a, b) => a * b, 1)).toBeLessThanOrEqual(budget);
+        expect(probability(legs, actual)).toBeCloseTo(best, 12);
+      }
+    }
+  });
+
+  it('returns no allocation when mandatory coverage exceeds the budget', () => {
+    expect(allocateBudget([[0.7, 0.3], [0.8, 0.2]], 3, [2, 2])).toEqual([]);
+    expect(allocateBudget([[1]], 0)).toEqual([]);
+    expect(allocateBudget([[1]], 20, [2])).toEqual([]);
+    expect(allocateBudget([], 20)).toEqual([]);
+  });
+
+  it('rejects invalid inputs instead of silently producing a coupon', () => {
+    for (const legs of [[[]], [[NaN, 1]], [[-0.1, 1.1]], [[0, 0]], [[0.1, 0.2]]]) {
+      expect(() => allocateBudget(legs, 500)).toThrow(RangeError);
+    }
+    for (const budget of [NaN, Infinity, -1]) expect(() => allocateBudget([[1]], budget)).toThrow(RangeError);
+    expect(() => allocateBudget([[1]], 20, [0])).toThrow(RangeError);
+    expect(() => allocateBudget([[1]], 20, [1.5])).toThrow(RangeError);
+    expect(() => allocateBudget([[1]], 20, [1, 1])).toThrow(RangeError);
+  });
+
+  it('is deterministic, does not reorder inputs and avoids buying zero probability', () => {
+    const legs = [[1, 0, 0], [0.2, 0.8, 0]];
+    const copy = structuredClone(legs);
+    expect(allocateBudget(legs, 100)).toEqual([1, 2]);
+    expect(allocateBudget(legs, 2.9)).toEqual([1, 2]);
+    expect(legs).toEqual(copy);
+  });
+
   it('buys coverage where it is cheapest in probability, not evenly', () => {
     // A 62/14 leg is near-settled: the second horse adds little for double the
     // rows. A 34/29 leg is genuinely open. With room for one extra horse it
@@ -66,10 +121,7 @@ describe('allocateBudget', () => {
   });
 
   it('respects a per-leg floor so a leg can be barred from being singled', () => {
-    // Spiking is decided by the top pick's PRICE, not by the model's margin:
-    // measured on 603 holdout legs, a pick at odds <= 2.0 holds 56.3% while the
-    // model's own margin >= 3s holds 55.5% and occurs half as often. The floor
-    // is how that rule reaches the allocator without touching the ranking.
+    // Optional caller constraints must be honored without changing the ranking.
     const settled = [0.62, 0.14, 0.09, 0.08, 0.07];
     const open = [0.34, 0.29, 0.17, 0.12, 0.08];
 
