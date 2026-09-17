@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { CalendarIcon } from "lucide-react";
 import { format } from "date-fns";
+import { sv } from "date-fns/locale";
 import { cn } from "@/lib/utils";
 
 interface V75DatePickerProps {
@@ -29,20 +30,22 @@ const V75DatePicker: React.FC<V75DatePickerProps> = ({
         <Button
           variant="outline"
           size="sm"
+          aria-label={selectedDate ? `Välj datum, ${format(selectedDate, 'd MMMM yyyy', { locale: sv })}` : 'Välj datum'}
           className={cn(
-            "h-8 sm:h-9 justify-start text-left font-normal flex-shrink-0",
+            "h-11 justify-start text-left font-medium px-2.5 sm:px-3 gap-2",
             !selectedDate && "text-muted-foreground"
           )}
         >
-          <CalendarIcon className="mr-2 h-3.5 w-3.5 sm:h-4 sm:w-4" />
-          <span className="hidden sm:inline">{selectedDate ? format(selectedDate, "MMM d") : "Select date"}</span>
-          <span className="sm:hidden text-xs">{selectedDate ? format(selectedDate, "d/M") : "Date"}</span>
+          <CalendarIcon className="h-4 w-4 text-muted-foreground" />
+          <span>{selectedDate ? format(selectedDate, "d MMM", { locale: sv }) : "Datum"}</span>
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-auto p-0" align="start">
+      <PopoverContent className="w-[min(320px,calc(100vw-24px))] p-0" align="start" collisionPadding={12} aria-label="Välj datum">
         <Calendar
           mode="single"
           selected={selectedDate}
+          defaultMonth={selectedDate}
+          locale={sv}
           onSelect={handleDateSelect}
           captionLayout="dropdown-buttons"
           fromYear={2020}

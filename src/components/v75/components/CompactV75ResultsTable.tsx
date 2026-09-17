@@ -3,7 +3,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { V75RaceResult } from '../hooks/useV75Analysis';
 import CompactHorseRow from './CompactHorseRow';
-import { sortByPrediction, winnerMargin as calcWinnerMargin, valuePickKeys, rankingScoreSeconds } from '../utils/raceRanking';
+import { sortByPrediction, winnerMargin as calcWinnerMargin, valuePickKeys, rankingScoreSeconds, predictedSeconds } from '../utils/raceRanking';
 import { horseResultKey } from '../utils/horseResultIdentity';
 
 interface CompactV75ResultsTableProps {
@@ -22,12 +22,12 @@ interface CompactV75ResultsTableProps {
  * (34.1%). A coverage count is decided across the whole card against a real row
  * budget, so it says something a single leg cannot.
  */
-const coverLabel = (n: number) => (n === 1 ? 'SPIKA' : `TA ${n}`);
+const coverLabel = (n: number) => (n === 1 ? '1 häst i kupongen' : `${n} hästar i kupongen`);
 
 
 const CompactV75ResultsTable: React.FC<CompactV75ResultsTableProps> = ({ race, legNumber, cover }) => {
   const sortedHorses = sortByPrediction(race.horses);
-  const horsesWithoutTimes = race.horses.filter(horse => !horse.modernNormalizedResult);
+  const horsesWithoutTimes = race.horses.filter(horse => !Number.isFinite(predictedSeconds(horse)));
 
   // Calculate data quality
   const totalHorses = race.horses.length;
@@ -54,7 +54,7 @@ const CompactV75ResultsTable: React.FC<CompactV75ResultsTableProps> = ({ race, l
 
   return (
     <Card className="border-0 shadow-none bg-transparent">
-      <CardHeader className="px-2 py-1 sm:px-4 sm:py-3">
+      <CardHeader className="px-0 pt-0 pb-4">
         <div className="flex flex-col gap-0.5">
           <div className="eyebrow flex items-center gap-2 flex-wrap">
             <span>{race.distance} M · {startMethodLabel} · {race.track}</span>
@@ -72,12 +72,14 @@ const CompactV75ResultsTable: React.FC<CompactV75ResultsTableProps> = ({ race, l
               </span>
             )}
           </div>
-          <CardTitle className="text-foreground font-display text-lg sm:text-xl flex items-center gap-2 min-w-0">
-            Lopp {legNumber}
-            <span className="hidden sm:inline text-base font-normal text-muted-foreground truncate">— {race.name}</span>
+          <CardTitle className="text-foreground text-base flex flex-wrap items-baseline gap-x-2 gap-y-1 min-w-0">
+            Avdelning {legNumber}
+            {race.name && !['Unknown Track', 'Unknown Race'].includes(race.name) && (
+              <span className="text-sm font-normal text-muted-foreground break-words">{race.name}</span>
+            )}
             {qualityPercentage < 80 && (
               <Badge variant="destructive" className="text-xs font-sans">
-                {qualityPercentage}% analyzed
+                {qualityPercentage}% analyserat
               </Badge>
             )}
           </CardTitle>
@@ -92,7 +94,7 @@ const CompactV75ResultsTable: React.FC<CompactV75ResultsTableProps> = ({ race, l
               horse={horse}
               rank={index + 1}
               fieldSeconds={fieldSeconds}
-              marginToNext={index === 0 ? winnerMargin : undefined}
+              isSelected={cover === undefined ? undefined : index < cover}
               isValuePick={valuePicks.has(horseResultKey(horse))}
               frontLineDistance={frontLineDistance}
             />
@@ -103,12 +105,12 @@ const CompactV75ResultsTable: React.FC<CompactV75ResultsTableProps> = ({ race, l
               key={horseResultKey(horse)}
               className="p-2 sm:p-3 bg-muted/50 sm:border-l-4 sm:border-l-muted-foreground/30"
             >
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3">
                 <Badge variant="secondary" className="text-xs">
                   {horse.startNumber ?? horse.postPosition}
                 </Badge>
                 <span className="font-medium text-sm">{horse.horseName}</span>
-                <span className="text-xs text-muted-foreground">Insufficient data</span>
+                <span className="text-xs text-muted-foreground">Otillräckligt underlag</span>
               </div>
             </div>
           ))}
@@ -117,7 +119,7 @@ const CompactV75ResultsTable: React.FC<CompactV75ResultsTableProps> = ({ race, l
         {horsesWithoutTimes.length > 0 && (
           <div className="p-2 sm:p-3 bg-muted/30 sm:border-t">
             <p className="text-xs text-muted-foreground">
-              {horsesWithoutTimes.length} horse(s) could not be analyzed due to insufficient historical data.
+              Historiskt underlag saknas för {horsesWithoutTimes.length} hästar.
             </p>
           </div>
         )}

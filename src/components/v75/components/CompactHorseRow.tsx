@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Badge } from "@/components/ui/badge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { ChevronDown, Zap, Banknote, Award, AlertTriangle, Clock, BarChart2, WifiOff } from "lucide-react";
+import { ChevronDown, Zap, Banknote, Award, AlertTriangle, Clock, BarChart2, WifiOff, Check } from "lucide-react";
 import { V75HorseResult } from '../hooks/useV75Analysis';
 import { ensureStringForDisplay, formatKmTime, formatEarnings, getShoesDisplay, getShoesColor, getSulkyDisplay } from '../utils/v75DisplayUtils';
 import { getLatestKmTimeDisplay } from '../../../services/kmTimeRecords';
@@ -14,8 +14,8 @@ interface CompactHorseRowProps {
   rank: number;
   /** Every horse's ranking score in this race, so the bar scales within the leg. */
   fieldSeconds: number[];
-  /** Predicted-time gap to the next-ranked horse (seconds) — winner card confidence bar. */
-  marginToNext?: number;
+  /** Membership of the currently allocated coupon; absent when no valid coupon exists. */
+  isSelected?: boolean;
   /** Model ranks this horse well above its betting support — highlight as value. */
   isValuePick?: boolean;
   /** Shortest distance in the field — the front line a handicap's tillägg is measured from. */
@@ -146,7 +146,7 @@ const ReliabilityDot: React.FC<{ score: number; tooltip: string }> = ({ score, t
 
 // ──────────────────────────────────────────────────────────────────────────────
 
-const CompactHorseRow: React.FC<CompactHorseRowProps> = ({ horse, rank, fieldSeconds, marginToNext, isValuePick, frontLineDistance }) => {
+const CompactHorseRow: React.FC<CompactHorseRowProps> = ({ horse, rank, fieldSeconds, isSelected, isValuePick, frontLineDistance }) => {
   // Collapsed by default. A handicap field runs to thirteen horses; showing every
   // form signal for all of them puts about three on a phone screen.
   const [expanded, setExpanded] = useState(false);
@@ -175,13 +175,9 @@ const CompactHorseRow: React.FC<CompactHorseRowProps> = ({ horse, rank, fieldSec
   const isBarefoot = horse.shoesFront === false || horse.shoesBack === false;
   const shoesChangedToday = Boolean(horse.shoesFrontChanged || horse.shoesBackChanged);
 
-  // Winner confidence: margin to rank 2, normalized against a 2 s "dominant" gap
-  const marginPct = marginToNext !== undefined ? Math.min(marginToNext / 2, 1) * 100 : undefined;
-  const marginLabel = marginToNext !== undefined ? marginToNext.toFixed(1).replace('.', ',') : undefined;
-
   const getRowStyle = (rank: number) => {
-    if (rank === 1) return "bg-card border-[1.5px] border-foreground/80 dark:border-primary rounded-xl mx-1 sm:mx-0 shadow-sm";
-    return "bg-transparent hover:bg-muted/30 border-b border-border/70 last:border-b-0";
+    if (rank === 1) return "bg-card border border-border rounded-md";
+    return "bg-transparent hover:bg-muted/40 border-b border-border/70 last:border-b-0";
   };
 
   const confidenceColor =
@@ -208,14 +204,15 @@ const CompactHorseRow: React.FC<CompactHorseRowProps> = ({ horse, rank, fieldSec
 
   return (
     <div
-      className={`${getRowStyle(rank)} p-2 sm:p-3 min-h-[44px] transition-all duration-200 cursor-pointer`}
+      className={`${getRowStyle(rank)} p-2 sm:p-3 min-h-[44px] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`}
+      data-coupon-selected={isSelected}
       onClick={() => setExpanded(!expanded)}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setExpanded(!expanded); } }}
       role="button"
       tabIndex={0}
       // Without this the name is computed from the whole subtree, and a screen
       // reader reads out every chip, time and percentage before saying "button".
-      aria-label={`${programNumber} ${safeHorseName}`}
+      aria-label={`${programNumber} ${safeHorseName}${isSelected ? ', med i kupongen' : ''}`}
       aria-expanded={expanded}
       aria-controls={breakdownId}
     >
@@ -228,30 +225,21 @@ const CompactHorseRow: React.FC<CompactHorseRowProps> = ({ horse, rank, fieldSec
             a handicap race it restarts at each tillägg tier -- three horses can
             all be "Spår 1" -- and standing alone beside a horse it reads as a
             programme number that does not match the card. */}
-        <div className="flex flex-col items-center w-[44px] flex-shrink-0">
-          <div
-            className={`font-display leading-none ${
-              isWinnerPick
-                ? 'text-[26px] font-bold text-primary'
-                : isTopPerformer
-                  ? 'text-xl font-semibold text-foreground/80'
-                  : 'text-xl text-muted-foreground'
-            }`}
-            aria-label={`Programme number ${programNumber}`}
-          >
+        <div className="flex flex-col items-center w-10 shrink-0">
+          <div className={`relative h-9 w-9 flex items-center justify-center rounded-md border num text-lg font-semibold ${isSelected ? 'bg-primary/10 border-primary/30 text-primary' : 'border-transparent text-foreground'}`}
+            aria-label={`Startnummer ${programNumber}`}>
             {programNumber}
+            {isSelected && <Check className="absolute -right-1 -top-1 h-3 w-3 bg-background text-primary rounded-sm" aria-label="Med i kupongen" />}
           </div>
-          <div className="eyebrow num mt-0.5" aria-label={`Rank ${rank}`}>
-            Rank {rank}
-          </div>
+          <div className="num text-[10px] text-muted-foreground whitespace-nowrap" aria-label={`Rank ${rank}`}>Rank {rank}</div>
         </div>
 
         {/* Horse Info — name only. Driver, spår, tillägg, barfota, confidence
             and the flag strip are expanded-row content per the spec; carrying
             them on every row is what put three horses on a phone screen. */}
         <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-1.5">
-            <div className={`font-display leading-tight truncate ${isWinnerPick ? 'font-bold text-base' : 'font-semibold text-[15px]'}`}>{safeHorseName}</div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <div className={`leading-snug break-words ${isWinnerPick ? 'font-semibold text-sm sm:text-base' : 'font-medium text-sm'}`}>{safeHorseName}</div>
             {/* Value pick: model ranks this horse well above its betting support */}
             {isValuePick && (
               <Tooltip>
@@ -269,7 +257,7 @@ const CompactHorseRow: React.FC<CompactHorseRowProps> = ({ horse, rank, fieldSec
         </div>
 
         {/* Times — the predicted km-time, which is what the ranking is */}
-        <div className="flex flex-col gap-1 min-w-0">
+        <div className="flex flex-col gap-1 shrink-0 max-w-[48%]">
           {/* Predicted Time */}
           <div className="text-center">
             <div className={`num text-base sm:text-lg font-bold ${isTopPerformer ? 'text-primary' : 'text-foreground'} flex items-center justify-center gap-1`}>
@@ -284,7 +272,7 @@ const CompactHorseRow: React.FC<CompactHorseRowProps> = ({ horse, rank, fieldSec
                       className="text-[9px] px-1 py-0.5 rounded bg-warning/10 text-warning border border-warning/20 whitespace-nowrap cursor-default"
                       aria-label={uncertainLabel[horse.uncertaintyReason ?? ''] ?? 'Approximation'}
                     >
-                      uncertain
+                      <AlertTriangle className="h-3 w-3" aria-hidden="true" />
                     </span>
                   </TooltipTrigger>
                   <TooltipContent>
@@ -294,17 +282,17 @@ const CompactHorseRow: React.FC<CompactHorseRowProps> = ({ horse, rank, fieldSec
               )}
             </div>
             <div className="text-xs text-primary font-medium flex items-center justify-center gap-0.5">
-              Pred
+              Prognos
               <ReliabilityDot score={relScore} tooltip={relTooltip} />
             </div>
           </div>
 
           {/* Market line — the numbers a bettor cross-checks against */}
           {(horse.liveOdds !== undefined || horse.betDistribution !== undefined) && (
-            <div className="num text-[11px] text-muted-foreground text-center whitespace-nowrap">
-              {horse.liveOdds !== undefined && <>odds <span className="font-semibold text-foreground/80">{horse.liveOdds.toFixed(2)}</span></>}
+            <div className="num text-[11px] text-muted-foreground text-center flex flex-wrap justify-center gap-x-1">
+              {horse.liveOdds !== undefined && <span className="whitespace-nowrap">odds <span className="font-semibold text-foreground/80">{horse.liveOdds.toFixed(2).replace('.', ',')}</span></span>}
               {horse.liveOdds !== undefined && horse.betDistribution !== undefined && ' · '}
-              {horse.betDistribution !== undefined && <>spel <span className="font-semibold text-foreground/80">{horse.betDistribution.toFixed(0)}%</span></>}
+              {horse.betDistribution !== undefined && <span className="whitespace-nowrap">streck <span className="font-semibold text-foreground/80">{horse.betDistribution.toFixed(0)}%</span></span>}
             </div>
           )}
         </div>
@@ -318,7 +306,7 @@ const CompactHorseRow: React.FC<CompactHorseRowProps> = ({ horse, rank, fieldSec
           leg be read without parsing thirteen km-times — a near-full bar with a
           visible drop behind it is a spik at a glance. */}
       <div className="h-[3px] rounded-sm bg-muted overflow-hidden mt-1.5" aria-hidden="true">
-        <div className="h-full bg-primary transition-all" style={{ width: `${strength * 100}%` }} />
+        <div className="h-full bg-primary/60 transition-all" style={{ width: `${strength * 100}%` }} />
       </div>
 
       {/* Form detail — one tap away, and the region `aria-controls` names.
@@ -381,13 +369,13 @@ const CompactHorseRow: React.FC<CompactHorseRowProps> = ({ horse, rank, fieldSec
             )}
             {/* Where the history behind the prediction came from */}
             {horse.historySource === "local" && (
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-primary/10 text-primary whitespace-nowrap">Local</span>
+              <span className="text-[10px] px-1.5 py-0.5 rounded bg-primary/10 text-primary whitespace-nowrap">Lokal historik</span>
             )}
             {horse.historySource === "abroad" && (
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground whitespace-nowrap">Abroad</span>
+              <span className="text-[10px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground whitespace-nowrap">Utländsk historik</span>
             )}
             {horse.historySource === "none" && (
-              <span className="text-[10px] px-1.5 py-0.5 rounded border border-border text-muted-foreground whitespace-nowrap">No data</span>
+              <span className="text-[10px] px-1.5 py-0.5 rounded border border-border text-muted-foreground whitespace-nowrap">Historik saknas</span>
             )}
           </div>
 
@@ -395,9 +383,9 @@ const CompactHorseRow: React.FC<CompactHorseRowProps> = ({ horse, rank, fieldSec
           {flags && <ConfidenceFlagStrip flags={flags} />}
 
           {/* The two unnormalised times the prediction is built from */}
-          <div className="flex items-center gap-3 num text-xs text-muted-foreground">
-            <span>Raw <span className="font-medium text-foreground/80">{horse.rawKmTime ? formatKmTime(horse.rawKmTime) : '—'}</span></span>
-            <span>Best <span className="font-medium text-foreground/80">{horse.bestRecordTime ? formatKmTime(horse.bestRecordTime) : '—'}</span></span>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 num text-xs text-muted-foreground">
+            <span>Grundtid <span className="font-medium text-foreground/80">{horse.rawKmTime ? formatKmTime(horse.rawKmTime) : '—'}</span></span>
+            <span>Rekord <span className="font-medium text-foreground/80">{horse.bestRecordTime ? formatKmTime(horse.bestRecordTime) : '—'}</span></span>
           </div>
 
           <div className="flex items-center justify-between gap-2">
@@ -409,10 +397,10 @@ const CompactHorseRow: React.FC<CompactHorseRowProps> = ({ horse, rank, fieldSec
                     <span className={`font-medium tabular-nums ${winPercentage > 0 ? 'text-success' : 'text-muted-foreground'}`}>
                       {winPercentage ? (winPercentage / 100).toFixed(0) + '%' : '—'}
                     </span>
-                    <span className="text-muted-foreground">win</span>
+                    <span className="text-muted-foreground">vinst</span>
                   </div>
                 </TooltipTrigger>
-                <TooltipContent>Horse win rate (career)</TooltipContent>
+                <TooltipContent>Hästens vinstprocent, hela karriären</TooltipContent>
               </Tooltip>
 
               {/* Driver win % */}
@@ -425,7 +413,7 @@ const CompactHorseRow: React.FC<CompactHorseRowProps> = ({ horse, rank, fieldSec
                     </span>
                   </div>
                 </TooltipTrigger>
-                <TooltipContent>Driver win rate (2025)</TooltipContent>
+                <TooltipContent>Kuskens vinstprocent</TooltipContent>
               </Tooltip>
 
               {/* Start Points */}
@@ -438,7 +426,7 @@ const CompactHorseRow: React.FC<CompactHorseRowProps> = ({ horse, rank, fieldSec
                     </span>
                   </div>
                 </TooltipTrigger>
-                <TooltipContent>Start points (form rating)</TooltipContent>
+                <TooltipContent>Startpoäng</TooltipContent>
               </Tooltip>
 
               {/* Earnings per start */}
@@ -451,7 +439,7 @@ const CompactHorseRow: React.FC<CompactHorseRowProps> = ({ horse, rank, fieldSec
                     </span>
                   </div>
                 </TooltipTrigger>
-                <TooltipContent>Earnings per start (class indicator)</TooltipContent>
+                <TooltipContent>Intjäning per start</TooltipContent>
               </Tooltip>
 
               {/* Home Track — only if different from race track */}
@@ -469,15 +457,15 @@ const CompactHorseRow: React.FC<CompactHorseRowProps> = ({ horse, rank, fieldSec
                     {getSulkyDisplay(horse.sulkyType)}
                   </Badge>
                 </TooltipTrigger>
-                <TooltipContent>Sulky type</TooltipContent>
+                <TooltipContent>Vagn</TooltipContent>
               </Tooltip>
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <span className={`font-medium text-xs cursor-default ${getShoesColor(horse.shoesFront || false, horse.shoesBack || false)}`}>
-                    {getShoesDisplay(horse.shoesFront || false, horse.shoesBack || false)}
+                  <span className={`font-medium text-xs cursor-default ${getShoesColor(horse.shoesFront, horse.shoesBack)}`}>
+                    {getShoesDisplay(horse.shoesFront, horse.shoesBack)}
                   </span>
                 </TooltipTrigger>
-                <TooltipContent>Shoe configuration (front / back)</TooltipContent>
+                <TooltipContent>Skor, fram och bak</TooltipContent>
               </Tooltip>
             </div>
           </div>
@@ -507,21 +495,6 @@ const CompactHorseRow: React.FC<CompactHorseRowProps> = ({ horse, rank, fieldSec
         </div>
       )}
 
-      {/* Winner card: margin-to-next confidence strip */}
-      {isWinnerPick && marginPct !== undefined && (
-        <div className="-mx-2 sm:-mx-3 -mb-2 sm:-mb-3 mt-2 rounded-b-xl overflow-hidden">
-          <div className="h-1.5 bg-muted" role="img" aria-label={`Margin to next horse: ${marginLabel} seconds`}>
-            <div className="h-full bg-primary transition-all" style={{ width: `${Math.max(marginPct, 4)}%` }} />
-          </div>
-          <div className="flex items-center justify-between px-3 py-1.5 bg-muted/40">
-            <span className="eyebrow">Marginal +{marginLabel}s</span>
-            <span className="eyebrow">
-              {marginToNext! >= 0.8 ? 'Spikkandidat' : marginToNext! >= 0.3 ? 'Klar favorit' : 'Jämnt lopp — gardera'}
-            </span>
-            <span className="eyebrow" aria-hidden="true">{expanded ? '▲ detaljer' : '▼ detaljer'}</span>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

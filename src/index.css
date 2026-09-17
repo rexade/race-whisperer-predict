@@ -9,14 +9,10 @@
 @layer base {
   html {
     -webkit-tap-highlight-color: transparent;
-    -webkit-touch-callout: none;
-    -webkit-user-select: none;
-    user-select: none;
   }
   
   body {
-    overscroll-behavior: none;
-    touch-action: pan-x pan-y;
+    overscroll-behavior-y: auto;
   }
   
   /* Allow selection in specific content areas */
@@ -32,18 +28,15 @@
   
   /* Better touch targets for mobile */
   button, [role="button"], input[type="button"], input[type="submit"] {
-    min-height: 44px;
-    min-width: 44px;
     touch-action: manipulation;
   }
 }
 
-/* Racing Program design language — day edition: warm paper, ink, burnt orange.
-   Night edition (.dark): deep sepia with amber tote-board signals. */
+/* Neutral work surfaces, teal actions and distinct semantic status colors. */
 
 @layer base {
   :root {
-    /* Day edition — warm paper & ink */
+    /* Light surfaces */
     --background: 220 20% 98%;
     --foreground: 222 15% 12%;
 
@@ -53,16 +46,16 @@
     --popover: 0 0% 100%;
     --popover-foreground: 222 15% 12%;
 
-    /* Primary: burnt orange (program accent) */
-    --primary: 22 71% 41%;
+    /* Primary actions */
+    --primary: 174 68% 27%;
     --primary-foreground: 0 0% 100%;
-    --primary-hover: 22 71% 34%;
+    --primary-hover: 174 68% 22%;
 
-    /* Secondary: deeper paper */
+    /* Secondary surfaces */
     --secondary: 220 14% 94%;
     --secondary-foreground: 30 16% 12%;
 
-    /* Muted: aged paper */
+    /* Muted surfaces and text */
     --muted: 220 14% 94%;
     --muted-foreground: 220 9% 40%;
 
@@ -89,11 +82,11 @@
     /* Border and Input: hairline rules */
     --border: 220 13% 88%;
     --input: 220 13% 88%;
-    --ring: 22 71% 41%;
+    --ring: 174 68% 27%;
 
     /* Semantic color aliases (legacy names kept; values follow the theme) */
     --atg-navy: 30 16% 18%;
-    --atg-blue: 22 71% 41%;
+    --atg-blue: 174 68% 27%;
     --atg-light-blue: 38 40% 88%;
     --atg-orange: 35 85% 44%;
     --atg-red: 4 72% 50%;
@@ -126,9 +119,9 @@
     --font-display: Georgia, 'Iowan Old Style', 'Palatino Linotype', 'Times New Roman', serif;
 
     /* Spacing & Sizing */
-    --radius: 0.55rem;
-    --radius-md: 0.7rem;
-    --radius-lg: 0.9rem;
+    --radius: 0.375rem;
+    --radius-md: 0.375rem;
+    --radius-lg: 0.5rem;
 
     /* Sidebar colors */
     --sidebar-background: 30 16% 12%;
@@ -143,23 +136,23 @@
 
   .dark {
     /* Night edition — deep sepia, amber tote-board signals */
-    --background: 30 11% 7%;
-    --foreground: 40 33% 87%;
+    --background: 220 9% 9%;
+    --foreground: 210 15% 94%;
 
-    --card: 34 14% 10%;
-    --card-foreground: 40 33% 87%;
+    --card: 220 8% 12%;
+    --card-foreground: 210 15% 94%;
 
-    --popover: 34 14% 10%;
-    --popover-foreground: 40 33% 87%;
+    --popover: 220 8% 12%;
+    --popover-foreground: 210 15% 94%;
 
-    --primary: 38 100% 59%;
-    --primary-foreground: 30 11% 7%;
+    --primary: 170 58% 55%;
+    --primary-foreground: 220 9% 9%;
 
-    --secondary: 32 12% 14%;
-    --secondary-foreground: 40 33% 87%;
+    --secondary: 220 8% 17%;
+    --secondary-foreground: 210 15% 94%;
 
-    --muted: 32 12% 13%;
-    --muted-foreground: 35 11% 52%;
+    --muted: 220 8% 15%;
+    --muted-foreground: 215 10% 68%;
 
     --accent: 38 100% 59%;
     --accent-foreground: 30 11% 7%;
@@ -173,11 +166,11 @@
     --warning: 45 100% 55%;
     --warning-foreground: 0 0% 0%;
 
-    --border: 33 11% 17%;
-    --input: 33 11% 17%;
-    --ring: 38 100% 59%;
+    --border: 220 8% 24%;
+    --input: 220 8% 29%;
+    --ring: 170 58% 55%;
 
-    --primary-hover: 38 100% 52%;
+    --primary-hover: 170 58% 47%;
     --accent-hover: 38 100% 52%;
 
     /* Dark-tuned shadows — heavier opacity for black backgrounds */
@@ -227,8 +220,8 @@
 
   /* Uppercase micro-label — race conditions, section eyebrows */
   .eyebrow {
-    font-size: 0.625rem;
-    letter-spacing: 0.16em;
+    font-size: 0.6875rem;
+    letter-spacing: 0;
     text-transform: uppercase;
     color: hsl(var(--muted-foreground));
   }

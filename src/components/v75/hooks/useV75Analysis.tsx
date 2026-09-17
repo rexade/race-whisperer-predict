@@ -63,8 +63,6 @@ export const useV75Analysis = () => {
   ) => {
     resetProgress();
     startProgress();
-    setAnalysisDate(date);
-    setAnalysisGameType(gameType);
     const gameLabel = GAME_TYPE_LABELS[gameType] ?? gameType;
 
     try {
@@ -152,25 +150,27 @@ export const useV75Analysis = () => {
       }
 
       setV75Results(results);
+      setAnalysisDate(date);
+      setAnalysisGameType(gameType);
       finishProgress();
 
       const successfulRaces = results.filter(r => r.analysisComplete).length;
       const totalHorses = results.reduce((sum, race) => sum + race.horses.length, 0);
 
       toast({
-        title: `${gameLabel} Analysis Complete`,
-        description: `Processed ${successfulRaces}/${results.length} races • ${totalHorses} horses`,
+        title: `${gameLabel}: analys klar`,
+        description: `${successfulRaces}/${results.length} lopp · ${totalHorses} hästar`,
       });
 
     } catch (err) {
       log.error(`Error during ${gameLabel} analysis:`, err);
-      const errorMessage = err instanceof Error ? err.message : 'Unknown error';
+      const errorMessage = err instanceof Error ? err.message : 'Okänt fel';
 
-      setErrorState(`${gameLabel} analysis failed: ${errorMessage}`);
+      setErrorState(`${gameLabel}: analysen misslyckades. ${errorMessage}`);
 
       toast({
-        title: `${gameLabel} Analysis Error`,
-        description: "Check console for details.",
+        title: `${gameLabel}: analysfel`,
+        description: errorMessage,
         variant: "destructive",
       });
     }

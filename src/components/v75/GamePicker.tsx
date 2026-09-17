@@ -29,9 +29,11 @@ const GameRow: React.FC<{
   primary?: string;
 }> = ({ game, selected, onSelect, primary }) => (
   <button
+    type="button"
+    aria-pressed={selected}
     onClick={() => onSelect(game)}
     className={cn(
-      'w-full flex items-center justify-between gap-3 h-11 px-3 rounded-md text-sm transition-colors text-left',
+      'w-full flex items-center justify-between gap-3 min-h-12 py-2 px-3 rounded-md text-sm transition-colors text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
       selected ? 'bg-primary text-primary-foreground' : 'hover:bg-muted'
     )}
   >
@@ -59,7 +61,7 @@ const GamePicker: React.FC<GamePickerProps> = ({ games, selectedGameId, onSelect
 
   if (loading) {
     return (
-      <div className="flex items-center gap-2 py-6 justify-center text-sm text-muted-foreground">
+      <div role="status" className="flex items-center gap-2 py-6 justify-center text-sm text-muted-foreground">
         <Loader2 className="h-4 w-4 animate-spin" /> Hämtar dagens spel…
       </div>
     );
@@ -81,22 +83,25 @@ const GamePicker: React.FC<GamePickerProps> = ({ games, selectedGameId, onSelect
         const holdsSelection = group.games.some(game => game.gameId === selectedGameId);
 
         return (
-          <div key={group.gameType}>
+          <div key={group.gameType} className="border-b border-border/60 last:border-b-0">
             <button
+              type="button"
+              aria-expanded={single ? undefined : expanded}
+              aria-pressed={single ? holdsSelection : undefined}
               onClick={() =>
                 single
                   ? onSelect(group.games[0])
                   : setExpandedType(expanded ? null : group.gameType)
               }
               className={cn(
-                'w-full flex items-center justify-between gap-3 h-11 px-3 rounded-md text-sm font-bold transition-colors text-left',
+                'w-full flex items-center justify-between gap-3 min-h-12 py-2 px-3 rounded-md text-sm font-medium transition-colors text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                 holdsSelection && !expanded ? 'bg-primary text-primary-foreground' : 'hover:bg-muted'
               )}
             >
-              <span className="truncate">{group.label}</span>
+              <span className="min-w-0 break-words">{group.label}</span>
               <span
                 className={cn(
-                  'flex items-center gap-1.5 num text-xs whitespace-nowrap font-medium',
+                  'flex items-center justify-end gap-1.5 num text-xs text-right font-normal min-w-0 max-w-[60%]',
                   holdsSelection && !expanded ? 'text-primary-foreground/80' : 'text-muted-foreground'
                 )}
               >

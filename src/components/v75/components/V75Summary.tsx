@@ -1,42 +1,34 @@
-
-import React from 'react';
-import StatusCard from "../../shared/analyzer/StatusCard";
-import { V75RaceResult } from "../hooks/useV75Analysis";
-import { GAME_TYPE } from '@/config/game';
+import { CheckCircle2, AlertTriangle } from 'lucide-react';
+import type { V75RaceResult } from '../types/raceResultTypes';
+import { GAME_TYPE_LABELS, type GameType } from '@/config/game';
+import { sortByPrediction } from '../utils/raceRanking';
 
 interface V75SummaryProps {
   races: V75RaceResult[];
   analysisDate: string;
+  gameType: GameType;
 }
 
-const V75Summary: React.FC<V75SummaryProps> = ({ races, analysisDate }) => {
-  const totalHorsesAnalyzed = races.reduce((total, race) => 
-    total + race.horses.filter(h => h.rawKmTime).length, 0
-  );
-
-  const successfulRaces = races.filter(r => r.analysisComplete).length;
-
+export default function V75Summary({ races, analysisDate, gameType }: V75SummaryProps) {
+  const analyzed = races.reduce((sum, race) => sum + sortByPrediction(race.horses).length, 0);
+  const total = races.reduce((sum, race) => sum + race.horses.length, 0);
+  const successful = races.filter(r => r.analysisComplete).length;
+  const complete = successful === races.length && analyzed === total;
+  const Status = complete ? CheckCircle2 : AlertTriangle;
+  const tracks = [...new Set(races.map(r => r.track).filter(Boolean))].join(' / ');
   return (
-    <StatusCard type="success" title={`${GAME_TYPE} Analysis Complete`}>
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm text-foreground">
-        <div>
-          <strong className="font-medium">Date:</strong> <span className="text-muted-foreground">{analysisDate}</span>
-        </div>
-        <div>
-          <strong className="font-medium">Races:</strong> <span className="text-muted-foreground">{successfulRaces}/{races.length}</span>
-        </div>
-        <div>
-          <strong className="font-medium">Horses:</strong> <span className="text-muted-foreground">{totalHorsesAnalyzed}</span>
-        </div>
-        <div>
-          <strong className="font-medium">Status:</strong> 
-          <span className={successfulRaces === races.length ? "text-success ml-1" : "text-warning ml-1"}>
-            {successfulRaces === races.length ? "Complete" : "Partial"}
-          </span>
-        </div>
+    <section aria-label="Analyssammanfattning" className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b border-border pb-4">
+      <div className="min-w-0">
+        <h2 className="text-lg font-semibold">{GAME_TYPE_LABELS[gameType]} <span className="font-normal text-muted-foreground">{tracks}</span></h2>
+        <p className="num text-xs text-muted-foreground mt-1">{analysisDate}</p>
       </div>
-    </StatusCard>
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-muted-foreground">
+        <span className="num">{successful}/{races.length} lopp</span>
+        <span className="num">{analyzed}/{total} hästar</span>
+        <span className={`inline-flex items-center gap-1.5 ${complete ? 'text-success' : 'text-warning'}`}>
+          <Status className="h-3.5 w-3.5" aria-hidden="true" />{complete ? 'Analys klar' : 'Ofullständig analys'}
+        </span>
+      </div>
+    </section>
   );
-};
-
-export default V75Summary;
+}

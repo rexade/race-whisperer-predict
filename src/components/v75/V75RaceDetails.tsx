@@ -1,6 +1,5 @@
 import React from 'react';
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Trophy } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 import { V75RaceResult } from './hooks/useV75Analysis';
 import CompactV75ResultsTable from './components/CompactV75ResultsTable';
 
@@ -14,19 +13,12 @@ interface V75RaceDetailsProps {
 const V75RaceDetails: React.FC<V75RaceDetailsProps> = ({ race, legNumber, cover }) => {
   if (!race.analysisComplete) {
     return (
-      <Card className="border-destructive bg-gradient-card shadow-md">
-        <CardHeader>
-          <CardTitle className="text-destructive flex items-center gap-2 font-secondary">
-            <Trophy className="h-5 w-5" />
-            Race {legNumber} - Analysis Failed
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <p className="text-muted-foreground">
-            Unable to analyze this race. This could be due to missing data or API issues.
-          </p>
-        </CardContent>
-      </Card>
+      <section role="status" className="border-l-2 border-destructive pl-4 py-2 space-y-2">
+        <h3 className="text-destructive text-base font-semibold flex items-center gap-2">
+          <AlertTriangle className="h-4 w-4 shrink-0" />Avdelning {legNumber}: analys saknas
+        </h3>
+        <p className="text-sm text-muted-foreground">Loppet kunde inte analyseras. Underlaget saknas eller kunde inte hämtas.</p>
+      </section>
     );
   }
 
