@@ -16,15 +16,64 @@ export interface WeightPreset {
 
 export const WEIGHT_PRESETS: WeightPreset[] = [
   {
+    name: 'V44 - Joint-calibrated Experimental (2026-09-15)',
+    description:
+      'Frozen joint winner-accuracy candidate, not the factory default. ' +
+      'Repaired historical audit: 240/604 (39.74%) versus V43 237/604 (39.24%) ' +
+      'and the odds favourite 230/604 (38.08%) on the same races. ' +
+      'The +0.50pp versus V43 has a 95% date-bootstrap interval of -1.31 to +2.30pp. ' +
+      'Earlier rolling-origin tests of the fitting procedure scored 473/1189 ' +
+      'versus V43 478/1189. Reused closing-price data, no proven live advantage. ' +
+      'Needs driver ratings present. Uses the flat post-position curves.',
+    category: 'specialized',
+    // models.final.weights in the frozen 2026-09-15 joint-calibration artifact.
+    weights: {
+      postPosition: 0.725996900047405,
+      shoeType: 2.2119569440409137,
+      sulkyType: 2.470322490367536,
+      driverPerformance: 1.4457097191449306,
+      driverForm: 0.11486072131892164,
+      driverEmpirical: 1.8358230014874395,
+      trackFamiliarity: 3.795654287646256,
+      form: 1.763300500797702,
+      distanceAdjustment: 2.9831116394434107,
+      raceDistanceAdjustment: 1.556,
+      volteStartDistancePenalty: 2.1531563850171707,
+      startPoints: 0.0653874307865335,
+      placePercentage: 0.5,
+      horseWinPercentage: 1.9668108801596518,
+      earningsPerStart: 0.304462330288512,
+      gallopRisk: 0.684398526536584,
+      layoffPenalty: 1.9287179366864713,
+      ageFactor: 1.785310769430743,
+      genderAdjustment: 0.8265053359669128,
+      consistencyFactor: 0,
+      trainerPerformance: 0.8067922505577183,
+      oddsHistorical: 0.9398636685430382,
+      oddsLive: 6.185702715641209,
+      betDistribution: 3.836062302803726,
+      shoeChange: 3.33332720445469,
+    },
+    postPositionCurves: {
+      auto: {
+        1: -0.138, 2: -0.075, 3: -0.150, 4: -0.250, 5: -0.025, 6: -0.050, 7: 0.300,
+        8: 0.350, 9: 0.550, 10: 0.750, 11: 0.675, 12: 0.800, 13: 1.000, 14: 0.875,
+        15: 0.850,
+      },
+      volte: {
+        1: -0.350, 2: -0.350, 3: -0.125, 4: 0.100, 5: 0.150, 6: -0.075, 7: 0.250,
+        8: 0.175, 9: 0.475, 10: 0.450, 11: 0.750, 12: 0.775, 13: 1.000, 14: 0.913,
+        15: 0.875,
+      },
+    },
+  },
+  {
     name: 'V43 — Forward-selected (2026-08-30)',
     description:
-      'Current DEFAULT_WEIGHTS, and the best measured configuration in the repo. ' +
-      'Forward-selected over 24 weights on 2163 training races, read once on a ' +
-      '604-race holdout: MRR 0.5829 / win 39.1%, against V42 at 0.5578 and the ' +
-      'market favourite at 0.5741 / 36.9%. Its +2.2pp over the market is one race ' +
-      'in 604 by McNemar (z = 1.57) — best available, not a demonstrated edge. ' +
-      'postPosition is 0 because the odds already price the gate, not because the ' +
-      'gate stopped mattering: refit without market access and it returns at 1.0. ' +
+      'Current factory DEFAULT_WEIGHTS. Repaired historical audit (2026-09-15): ' +
+      '237/604 (39.24%) versus the odds favourite 230/604 (38.08%) on the same races. ' +
+      'The earlier 36.9% baseline mixed odds and betting favourites and is superseded. ' +
+      'Reused closing-price data, not a demonstrated live advantage. ' +
       'Needs driver ratings present, or driverEmpirical contributes nothing.',
     category: 'balanced',
     weights: {
