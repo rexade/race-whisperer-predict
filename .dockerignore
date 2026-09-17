@@ -12,5 +12,11 @@ calibration-dataset*.json
 calibration-dataset*.zip
 calibration-dataset*.7z
 data
-reports/truth-rawtime-policies-*.json
+reports
+outputs
+.superpowers
+.pytest_cache
+**/__pycache__
+*.tsbuildinfo
+*.zip
 *.log

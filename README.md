@@ -2,7 +2,12 @@
 
 Predicts Swedish trotting race outcomes (V75/V85/V86/V65) from ATG racing data. A
 weighted km-time normalization model ranks every horse in a race; weights are tuned
-against historical results with an honest train/holdout calibration pipeline.
+against historical results. Existing measurements reuse historical data and do not
+establish a live betting advantage.
+
+V43 remains the factory default. V44 is a selectable experimental preset.
+See [current application status](docs/PROJECT_STATUS.md) for model evidence,
+coupon behavior and the distinction between app features and offline experiments.
 
 Two parts:
 
@@ -43,9 +48,12 @@ npm run test:run                       # vitest (frontend + model unit tests)
 npx tsc -p tsconfig.app.json --noEmit  # type check
 npm run lint                           # eslint (no-explicit-any is warn-only)
 python -m pytest backend -q            # backend tests
+npm run build                         # production build, including sectional times
 ```
 
-CI (`.github/workflows/ci.yml`) runs all four on every push.
+CI (`.github/workflows/ci.yml`) runs tests, type checking and lint on every push.
+Run the production build locally as well. Use an isolated Python environment for
+backend dependencies and tests.
 
 ## Calibration pipeline
 
@@ -58,6 +66,10 @@ npx tsx scripts/kfold-multistart.ts    # honest k-fold + multistart optimization
 npx tsx scripts/eval-holdout.ts        # compare weight configs on a chronological holdout
 npx tsx scripts/predict.ts             # CLI predictions for a game
 ```
+
+See the [script index](scripts/README.md) before running historical experiments;
+many require local frozen inputs and explicit output directories. Historical
+reports are not instructions to enable their candidate models in the app.
 
 Superseded one-off experiments live in `scripts/archive/`. `Kmtime/` holds raw
 sectional-timing source data that `npm run build` bakes into
