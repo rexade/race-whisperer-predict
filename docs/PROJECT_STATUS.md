@@ -24,8 +24,13 @@ Updated 2026-09-17.
 - Historical filtering accepts unknown past post positions and combines ATG detail
   and extended results with identity checks and deduplication. The frozen V86
   comparison has full dated-history coverage and V44 176/432 top-1 hits (40.74%);
-  fixed-cohort top-3 slightly declines and the V85 history effect is not measured.
+  fixed-cohort top-3 slightly declines. The later V85 comparison regresses from
+  206 to 204/520 first-choice hits (39.23%), so general non-regression is not proven.
   See [implementation and limits](history-channel-fix-2026-09-17.md).
+- [V85 and coupon follow-up](v85-history-coupon-validation-2026-09-17.md): all
+  5,933 V85 starts gain usable dated history, but V85 fails non-regression.
+  At 250 SEK, eight-right counts on paired cards remain unchanged for both
+  V85 and V86. Model weights/defaults and coupon parameters are unchanged.
 
 ## Offline only
 

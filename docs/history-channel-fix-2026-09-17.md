@@ -1,5 +1,10 @@
 # Historical filtering and combined ATG channels (2026-09-17)
 
+Later follow-up: [V85 and coupon validation](v85-history-coupon-validation-2026-09-17.md)
+found a V85 regression (206 to 204/520 top-1 hits), despite full history coverage.
+The initial V85 limitation below has since been addressed for the fixed 65-card
+cohort. Do not generalize this document's V86 improvement to V85 or full coupons.
+
 Follow-up implementation to the [source investigation](history-source-investigation-2026-09-17.md).
 Model weights, factory model, coupon allocation and the recent-three/90-day
 raw-time policy are unchanged. This is an input-data repair, not a new model.
