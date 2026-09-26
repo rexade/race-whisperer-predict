@@ -6,6 +6,7 @@ import {
   fetchRaceDataForGame,
   fetchV75GameInfo,
   extractHorseData,
+  poolBetDistribution,
   type V75GameInfo,
 } from '../v75CalendarApi';
 
@@ -286,5 +287,20 @@ describe('v75CalendarApi contracts', () => {
       json: async () => ({ games: {} }),
     } as Response);
     await expect(fetchV75GameInfo('2026-08-23', 'V75')).resolves.toBeNull();
+  });
+});
+
+describe('poolBetDistribution', () => {
+  it('reads the analysed game\'s own streck even when another pool comes first', () => {
+    const pools = { V5: { betDistribution: 900 }, vinnare: { odds: 450 }, V85: { betDistribution: 2432 } };
+    expect(poolBetDistribution(pools, 'V85')).toBe(24.32);
+    expect(poolBetDistribution(pools)).toBe(9);
+  });
+
+  it('falls back to the first published distribution and rejects malformed pools', () => {
+    expect(poolBetDistribution({ vinnare: { odds: 450 }, V86: { betDistribution: 1500 } }, 'V85')).toBe(15);
+    expect(poolBetDistribution({ vinnare: { odds: 450 } }, 'V85')).toBeUndefined();
+    expect(poolBetDistribution(undefined, 'V85')).toBeUndefined();
+    expect(poolBetDistribution({ V85: { betDistribution: NaN } }, 'V85')).toBeUndefined();
   });
 });

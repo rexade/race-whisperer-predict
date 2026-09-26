@@ -386,8 +386,8 @@ export const fetchRaceDataForGame = async (
           if (st.scratched === true) horse.scratched = true;
           const rawOdds = st.pools?.vinnare?.odds;
           if (typeof rawOdds === 'number' && rawOdds > 0) horse.liveOdds = rawOdds / 100;
-          const marking = Object.values(st.pools ?? {}).find((p: any) => p && typeof p.betDistribution === 'number') as any;
-          if (marking) horse.betDistribution = marking.betDistribution / 100;
+          const streck = poolBetDistribution(st.pools, gameType);
+          if (streck !== undefined) horse.betDistribution = streck;
         }
       }
     }
@@ -456,6 +456,23 @@ export const fetchV75CalendarDates = async (year: number, month: number, gameTyp
 };
 
 /**
+ * Streck (percent) for a start, from the analysed game's own pool.
+ *
+ * A start can carry several pools, and the coupon prices rows by the game's
+ * streck, so the game's pool is read by name when it is known. Otherwise the
+ * first pool that publishes a bet distribution is used, as before.
+ * ATG sends it ×100 (2432 = 24.32 %).
+ */
+export const poolBetDistribution = (pools: any, gameType?: string): number | undefined => {
+  if (!pools || typeof pools !== 'object') return undefined;
+  const own = gameType ? pools[gameType] : undefined;
+  const pool = own && typeof own.betDistribution === 'number'
+    ? own
+    : Object.values(pools).find((p: any) => p && typeof p.betDistribution === 'number') as any;
+  return pool && Number.isFinite(pool.betDistribution) ? pool.betDistribution / 100 : undefined;
+};
+
+/**
  * Extract horse data
  */
 export const extractHorseData = (start: any, raceId: string, raceDate: string): V75HorseData => {
@@ -492,9 +509,7 @@ export const extractHorseData = (start: any, raceId: string, raceDate: string): 
   const rawVinnareOdds = start.pools?.vinnare?.odds;
   const liveOdds = typeof rawVinnareOdds === 'number' && rawVinnareOdds > 0
     ? rawVinnareOdds / 100 : undefined;
-  const poolKeys = start.pools ? Object.keys(start.pools) : [];
-  const markingPool = poolKeys.map(k => start.pools[k]).find((p: any) => p && typeof p.betDistribution === 'number');
-  const betDistribution = markingPool ? markingPool.betDistribution / 100 : undefined;
+  const betDistribution = poolBetDistribution(start.pools);
 
   // Sulky extraction
   let sulkyType = '';
