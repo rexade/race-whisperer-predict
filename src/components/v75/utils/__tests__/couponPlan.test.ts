@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { allocateCouponCoverage, buildCouponPlan, COUPON_TEMPERATURE, coveragePlan, COUPON_RULES } from '../couponPlan';
+import { summarizeSelections } from '@/services/analysis/ticketBudget';
 import type { V75RaceResult } from '../../types/raceResultTypes';
 import type { GameType } from '@/config/game';
 
@@ -94,5 +95,101 @@ describe('coupon planner', () => {
       expect(plan.costKr).toBe(plan.rows * rules.rowCostOre / 100);
       expect(plan.costKr).toBeLessThanOrEqual(250);
     }
+  });
+
+  describe('payout-aware modes', () => {
+    // Every leg: the model's favourite carries far more streck than its chance.
+    const marketRaces = (): V75RaceResult[] => couponRaces().map(race => ({ ...race, horses: race.horses.map((h, n) => ({
+      ...h, betDistribution: [60, 10, 10, 8, 7, 5][n], liveOdds: [1.8, 5, 6, 8, 12, 20][n] })) }));
+
+    it('keeps the original coupon as the default and reports its value against the crowd', () => {
+      const races = marketRaces();
+      const plain = buildCouponPlan(races);
+      const hit = buildCouponPlan(races, { mode: 'hit' });
+      if (plain.status !== 'ready' || hit.status !== 'ready') throw Error('No coupon');
+      expect(plain.mode).toBe('hit');
+      expect(hit.counts).toEqual(plain.counts);
+      expect(hit.selections).toEqual(plain.selections);
+      expect(plain.valueIndex).toBeGreaterThan(0);
+      const withoutStreck = buildCouponPlan(couponRaces());
+      if (withoutStreck.status !== 'ready') throw Error('No coupon');
+      expect(withoutStreck.valueIndex).toBeUndefined();
+    });
+
+    it('trades hit chance for expected payout as the mode moves toward value', () => {
+      const races = marketRaces();
+      const plans = (['hit', 'balanced', 'value'] as const).map(mode => buildCouponPlan(races, { mode }));
+      const ready = plans.map(plan => { if (plan.status !== 'ready') throw Error('No coupon'); return plan; });
+      for (const plan of ready) {
+        expect(plan.rows).toBeLessThanOrEqual(500);
+        expect(plan.counts).toEqual(plan.selections.map(s => s.numbers.length));
+        plan.legs.forEach((leg, i) => expect(leg.horses.filter(h => h.selected).map(h => h.startNumber)).toEqual(plan.selections[i].numbers));
+      }
+      expect(ready[0].predictedAllCorrect).toBeGreaterThanOrEqual(ready[1].predictedAllCorrect);
+      expect(ready[1].predictedAllCorrect).toBeGreaterThanOrEqual(ready[2].predictedAllCorrect);
+      // Each payout goal keeps its promised share of the best hit chance.
+      expect(ready[1].predictedAllCorrect).toBeGreaterThanOrEqual(0.5 * ready[0].predictedAllCorrect * (1 - 1e-9));
+      expect(ready[2].predictedAllCorrect).toBeGreaterThanOrEqual(0.25 * ready[0].predictedAllCorrect * (1 - 1e-9));
+      expect(ready.map(plan => plan.payoutWeight)[0]).toBe(0);
+      expect(ready[2].payoutWeight).toBeGreaterThanOrEqual(ready[1].payoutWeight);
+      expect(ready[2].valueIndex! * ready[2].rows).toBeGreaterThanOrEqual(ready[1].valueIndex! * ready[1].rows);
+      expect(ready[1].valueIndex! * ready[1].rows).toBeGreaterThanOrEqual(ready[0].valueIndex! * ready[0].rows);
+      // The pure value coupon leaves out at least one over-marked favourite.
+      expect(ready[2].legs.some(leg => !leg.horses[0].selected)).toBe(true);
+    });
+
+    it('reports probabilities and values consistent with the selection summary', () => {
+      const plan = buildCouponPlan(marketRaces(), { mode: 'balanced' });
+      if (plan.status !== 'ready') throw Error('No coupon');
+      expect(plan.valueSource).toBe('market');
+      const legs = plan.legs.map(leg => ({ probabilities: leg.horses.map(h => h.probability),
+        valueProbabilities: leg.horses.map(h => h.marketProbability!), shares: leg.horses.map(h => h.share!) }));
+      const selections = plan.legs.map(leg => leg.horses.flatMap((h, n) => h.selected ? [n] : []));
+      const summary = summarizeSelections(legs, selections);
+      expect(plan.predictedAllCorrect).toBeCloseTo(summary.hitProbability, 12);
+      expect(plan.valueIndex).toBeCloseTo(summary.valueIndex, 12);
+      for (const leg of plan.legs) {
+        expect(leg.horses.reduce((a, h) => a + h.probability, 0)).toBeCloseTo(1, 12);
+        expect(leg.horses.reduce((a, h) => a + h.marketProbability!, 0)).toBeCloseTo(1, 12);
+        expect(leg.horses.reduce((a, h) => a + h.share!, 0)).toBeCloseTo(1, 12);
+        leg.horses.forEach(h => expect(h.value).toBeCloseTo(h.marketProbability! / Math.max(h.share!, 0.01), 12));
+      }
+    });
+
+    it('can price value from the model instead, for offline comparison', () => {
+      const plan = buildCouponPlan(marketRaces(), { mode: 'balanced', valueSource: 'model' });
+      if (plan.status !== 'ready') throw Error('No coupon');
+      expect(plan.valueSource).toBe('model');
+      plan.legs.forEach(leg => leg.horses.forEach(h => expect(h.value).toBeCloseTo(h.probability / Math.max(h.share!, 0.01), 12)));
+    });
+
+    it('needs win odds on every horse to price value from the market', () => {
+      const races = marketRaces();
+      races[2].horses[4].liveOdds = undefined;
+      expect(buildCouponPlan(races, { mode: 'value' }).status).toBe('no-market');
+      expect(buildCouponPlan(races, { mode: 'value', valueSource: 'model' }).status).toBe('ready');
+      const hit = buildCouponPlan(races);
+      if (hit.status !== 'ready') throw Error('No coupon');
+      expect(hit.valueIndex).toBeUndefined();
+      expect(hit.legs[2].horses.every(h => h.marketProbability === undefined)).toBe(true);
+    });
+
+    it('fails closed when any active horse lacks streck', () => {
+      const races = marketRaces();
+      delete races[3].horses[2].betDistribution;
+      expect(buildCouponPlan(races, { mode: 'value' }).status).toBe('no-market');
+      expect(buildCouponPlan(races, { mode: 'balanced' }).coverage.size).toBe(0);
+      const hit = buildCouponPlan(races, { mode: 'hit' });
+      expect(hit.status).toBe('ready');
+      if (hit.status === 'ready') expect(hit.valueIndex).toBeUndefined();
+    });
+
+    it('lets only short-priced horses be singles under the restriction', () => {
+      const plan = buildCouponPlan(marketRaces(), { mode: 'value', restrictSingles: true, budgetKr: 20 });
+      if (plan.status !== 'ready') throw Error('No coupon');
+      plan.legs.forEach((leg, i) => {
+        if (plan.counts[i] === 1) expect(leg.horses.find(h => h.selected)!.startNumber).toBe(1);
+      });
+    });
   });
 });

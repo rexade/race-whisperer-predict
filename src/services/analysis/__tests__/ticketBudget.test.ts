@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { allocateBudget, calibrateWinProbabilities } from '../ticketBudget';
+import {
+  allocateBudget, allocateValueCoupon, allocateWithHitFloor, calibrateWinProbabilities, legValues, normalizeShares,
+  summarizeSelections, valueRatios, VALUE_SHARE_FLOOR, type ValueLeg,
+} from '../ticketBudget';
 
 describe('calibrateWinProbabilities', () => {
   it('never reorders the field', () => {
@@ -130,5 +133,154 @@ describe('allocateBudget', () => {
 
     expect(free[0]).toBe(1);
     expect(barred[0]).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe('value-aware allocation', () => {
+  const seeded = (seed: number) => () => ((seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 2 ** 32);
+  const randomLeg = (random: () => number, size: number): ValueLeg => {
+    const weights = Array.from({ length: size }, () => 0.01 + random());
+    const total = weights.reduce((a, b) => a + b, 0);
+    const probabilities = weights.sort((a, b) => b - a).map(w => w / total);
+    // Streck loosely follows the probabilities, as it does in real pools.
+    const shares = probabilities.map(p => p * (0.4 + 1.2 * random()) + 0.002 * random());
+    return { probabilities, shares };
+  };
+  const objective = (legs: ValueLeg[], selections: number[][], weight: number) => legs.reduce((total, leg, i) => {
+    const values = valueRatios(leg.probabilities, leg.shares);
+    const hit = selections[i].reduce((sum, n) => sum + leg.probabilities[n], 0);
+    const value = selections[i].reduce((sum, n) => sum + values[n], 0);
+    return total + (weight === 1 ? 0 : (1 - weight) * Math.log(hit)) + (weight === 0 ? 0 : weight * Math.log(value));
+  }, 0);
+  const subsets = (size: number) => Array.from({ length: 2 ** size - 1 }, (_, mask) =>
+    Array.from({ length: size }, (_, i) => i).filter(i => (mask + 1) & (1 << i)));
+
+  it('matches exhaustive search over every rectangular selection', () => {
+    const random = seeded(20260926);
+    for (let sample = 0; sample < 150; sample++) {
+      const legs = Array.from({ length: 2 + Math.floor(random() * 2) }, () => randomLeg(random, 2 + Math.floor(random() * 4)));
+      const weight = [0, 0.25, 0.5, 0.75, 1][sample % 5];
+      const budget = 1 + Math.floor(random() * 40);
+      let best = -Infinity;
+      const visit = (chosen: number[][], rows: number) => {
+        if (rows > budget) return;
+        if (chosen.length === legs.length) { best = Math.max(best, objective(legs, chosen, weight)); return; }
+        for (const subset of subsets(legs[chosen.length].probabilities.length)) visit([...chosen, subset], rows * subset.length);
+      };
+      visit([], 1);
+      const actual = allocateValueCoupon(legs, budget, weight);
+      expect(actual.counts.reduce((a, b) => a * b, 1)).toBeLessThanOrEqual(budget);
+      expect(actual.selections.map(s => s.length)).toEqual(actual.counts);
+      expect(objective(legs, actual.selections, weight)).toBeCloseTo(best, 10);
+    }
+  });
+
+  it('reproduces the hit-chance prefixes when payout has no weight', () => {
+    const random = seeded(7);
+    for (let sample = 0; sample < 100; sample++) {
+      const legs = Array.from({ length: 3 + Math.floor(random() * 5) }, () => randomLeg(random, 2 + Math.floor(random() * 8)));
+      const budget = 1 + Math.floor(random() * 500);
+      const floors = legs.map(() => random() < 0.3 ? 2 : 1);
+      const prefix = allocateBudget(legs.map(l => l.probabilities), budget, floors);
+      const value = allocateValueCoupon(legs, budget, 0, floors);
+      expect(value.counts).toEqual(prefix);
+      value.selections.forEach((s, i) => expect(s).toEqual(Array.from({ length: prefix[i] }, (_, n) => n)));
+    }
+  });
+
+  it('swaps an over-marked favourite for an under-marked horse only as payout gains weight', () => {
+    // Favourite wins 50 % but carries 75 % of the rows; the second wins 30 % on 10 %.
+    const leg: ValueLeg = { probabilities: [0.5, 0.3, 0.2], shares: [75, 10, 15] };
+    expect(allocateValueCoupon([leg], 1, 0).selections).toEqual([[0]]);
+    expect(allocateValueCoupon([leg], 1, 1).selections).toEqual([[1]]);
+    expect(allocateValueCoupon([leg], 2, 0.5).selections).toEqual([[0, 1]]);
+  });
+
+  it('only singles horses allowed to be singles', () => {
+    const leg: ValueLeg = { probabilities: [0.5, 0.3, 0.2], shares: [75, 10, 15], singleEligible: [true, false, false] };
+    expect(allocateValueCoupon([leg], 1, 1).selections).toEqual([[0]]);
+    const none = { ...leg, singleEligible: [false, false, false] };
+    expect(allocateValueCoupon([none], 1, 1).counts).toEqual([]);
+    expect(allocateValueCoupon([none], 2, 1).counts).toEqual([2]);
+  });
+
+  it('handles realistic 15-horse fields and eight legs within a 4,000-row budget', () => {
+    const random = seeded(85);
+    const legs = Array.from({ length: 8 }, () => randomLeg(random, 15));
+    const result = allocateValueCoupon(legs, 4000, 0.5);
+    expect(result.counts).toHaveLength(8);
+    expect(result.counts.reduce((a, b) => a * b, 1)).toBeLessThanOrEqual(4000);
+    const summary = summarizeSelections(legs, result.selections);
+    expect(summary.hitProbability).toBeGreaterThan(0);
+    expect(summary.valueIndex).toBeGreaterThan(0);
+  });
+
+  it('keeps the promised share of the best hit chance and never loses payout as the floor drops', () => {
+    const random = seeded(4242);
+    for (let sample = 0; sample < 60; sample++) {
+      const legs = Array.from({ length: 4 + Math.floor(random() * 5) }, () => randomLeg(random, 4 + Math.floor(random() * 8)));
+      const budget = 20 + Math.floor(random() * 600);
+      const best = summarizeSelections(legs, allocateValueCoupon(legs, budget, 0).selections);
+      let previous = { hitProbability: Infinity, valueIndex: 0, rows: 0 };
+      for (const floor of [1, 0.75, 0.5, 0.25, 0.1]) {
+        const result = allocateWithHitFloor(legs, budget, floor);
+        const summary = summarizeSelections(legs, result.selections);
+        const rows = result.counts.reduce((a, b) => a * b, 1);
+        expect(rows).toBeLessThanOrEqual(budget);
+        expect(summary.hitProbability).toBeGreaterThanOrEqual(floor * best.hitProbability * (1 - 1e-9));
+        expect(result.valueWeight).toBeGreaterThanOrEqual(0);
+        expect(result.valueWeight).toBeLessThanOrEqual(1);
+        // Expected payout of the whole coupon is valueIndex * rows.
+        expect(summary.valueIndex * rows).toBeGreaterThanOrEqual(previous.valueIndex * previous.rows * (1 - 1e-9));
+        expect(summary.hitProbability).toBeLessThanOrEqual(previous.hitProbability * (1 + 1e-9));
+        previous = { ...summary, rows };
+      }
+    }
+  });
+
+  it('matches the best hit chance at a floor of 1 and rejects invalid floors', () => {
+    const legs: ValueLeg[] = [{ probabilities: [0.5, 0.3, 0.2], shares: [75, 10, 15] }, { probabilities: [0.6, 0.4], shares: [50, 50] }];
+    const result = allocateWithHitFloor(legs, 2, 1);
+    expect(summarizeSelections(legs, result.selections).hitProbability)
+      .toBeCloseTo(summarizeSelections(legs, allocateValueCoupon(legs, 2, 0).selections).hitProbability, 12);
+    for (const floor of [0, -0.5, 1.5, NaN]) expect(() => allocateWithHitFloor(legs, 2, floor)).toThrow(RangeError);
+    expect(allocateWithHitFloor(legs, 0.5, 0.5).counts).toEqual([]);
+  });
+
+  it('prices value from separate probabilities when given', () => {
+    const leg: ValueLeg = { probabilities: [0.5, 0.5], valueProbabilities: [0.8, 0.2], shares: [50, 50] };
+    expect(legValues(leg)).toEqual([1.6, 0.4]);
+    expect(allocateValueCoupon([leg], 1, 1).selections).toEqual([[0]]);
+    expect(() => legValues({ ...leg, valueProbabilities: [1] })).toThrow(RangeError);
+    expect(() => legValues({ ...leg, valueProbabilities: [0.8, 0.8] })).toThrow(RangeError);
+  });
+
+  it('prices streck against the field and floors near-zero shares', () => {
+    expect(normalizeShares([30, 10])).toEqual([0.75, 0.25]);
+    expect(valueRatios([0.5, 0.5], [75, 25])).toEqual([0.5 / 0.75, 0.5 / 0.25]);
+    expect(valueRatios([0.9, 0.1], [100, 0])[1]).toBeCloseTo(0.1 / VALUE_SHARE_FLOOR, 12);
+    for (const shares of [[], [0, 0], [-1, 2], [NaN, 1]]) expect(() => normalizeShares(shares)).toThrow(RangeError);
+    expect(() => valueRatios([0.5, 0.5], [1])).toThrow(RangeError);
+  });
+
+  it('summarizes an explicit selection and rejects malformed ones', () => {
+    const legs: ValueLeg[] = [{ probabilities: [0.6, 0.4], shares: [50, 50] }, { probabilities: [0.5, 0.5], shares: [80, 20] }];
+    const summary = summarizeSelections(legs, [[0], [0, 1]]);
+    expect(summary.hitProbability).toBeCloseTo(0.6, 12);
+    // Leg 1: 0.6/0.5 = 1.2. Leg 2: mean of 0.5/0.8 and 0.5/0.2 = 1.5625.
+    expect(summary.valueIndex).toBeCloseTo(1.2 * 1.5625, 12);
+    expect(() => summarizeSelections(legs, [[0]])).toThrow(RangeError);
+    expect(() => summarizeSelections(legs, [[0], []])).toThrow(RangeError);
+    expect(() => summarizeSelections(legs, [[0, 0], [1]])).toThrow(RangeError);
+    expect(() => summarizeSelections(legs, [[2], [1]])).toThrow(RangeError);
+  });
+
+  it('rejects invalid weights, budgets and distributions', () => {
+    const leg: ValueLeg = { probabilities: [0.6, 0.4], shares: [50, 50] };
+    for (const weight of [-0.1, 1.1, NaN]) expect(() => allocateValueCoupon([leg], 10, weight)).toThrow(RangeError);
+    expect(() => allocateValueCoupon([leg], NaN, 0.5)).toThrow(RangeError);
+    expect(() => allocateValueCoupon([{ probabilities: [0.6, 0.3], shares: [1, 1] }], 10, 0.5)).toThrow(RangeError);
+    expect(() => allocateValueCoupon([{ ...leg, singleEligible: [true] }], 10, 0.5)).toThrow(RangeError);
+    expect(allocateValueCoupon([], 10, 0.5)).toEqual({ counts: [], selections: [] });
   });
 });

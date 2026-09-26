@@ -4,7 +4,7 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import type { GameType } from '@/config/game';
-import { DEFAULT_BUDGET_KR, MAX_COUPON_BUDGET_KR, V85_STAKES, type CouponPlan, type CouponStake } from '../utils/couponPlan';
+import { COUPON_MODES, DEFAULT_BUDGET_KR, MAX_COUPON_BUDGET_KR, V85_STAKES, type CouponMode, type CouponPlan, type CouponStake } from '../utils/couponPlan';
 import { parseCouponBudget } from '../utils/couponInputs';
 
 interface Props {
@@ -13,11 +13,13 @@ interface Props {
   budget: string;
   stake: CouponStake;
   restrictSingles: boolean;
+  mode: CouponMode;
   activeRaceId?: string;
   onRaceSelect?: (raceId: string) => void;
   onBudgetChange: (value: string) => void;
   onStakeChange: (value: CouponStake) => void;
   onRestrictionChange: (value: boolean) => void;
+  onModeChange: (value: CouponMode) => void;
 }
 
 const money = (value: number, minimumFractionDigits = 0) => value.toLocaleString('sv-SE', { minimumFractionDigits, maximumFractionDigits: 2 });
@@ -27,10 +29,18 @@ const unavailable: Record<Exclude<CouponPlan['status'], 'ready'>, string> = {
   'invalid-budget': 'Ange en budget mellan 0,01 och 10 000 kr, med högst två decimaler.',
   'invalid-stake': 'Den valda insatsen gäller inte denna spelform.',
   unsupported: 'Kupong saknas för denna spelform.',
+  'no-market': 'Vinnarodds eller streck saknas för minst en häst, så utdelningen kan inte vägas in. Välj Träffchans eller analysera igen.',
 };
 
-export default function CouponSummary({ gameType, plan, budget, stake, restrictSingles, activeRaceId, onRaceSelect,
-  onBudgetChange, onStakeChange, onRestrictionChange }: Props) {
+const modeLabels: Record<CouponMode, { label: string; hint: string }> = {
+  hit: { label: 'Träffchans', hint: 'Störst chans till alla rätt enligt modellen.' },
+  balanced: { label: 'Balans', hint: 'Högre väntad utdelning med minst halva träffchansen. Överstreckade hästar kan få ge plats.' },
+  value: { label: 'Värde', hint: 'Högst väntad utdelning med minst en fjärdedel av träffchansen. Större svängningar.' },
+};
+const decimal = (value: number) => value.toLocaleString('sv-SE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+export default function CouponSummary({ gameType, plan, budget, stake, restrictSingles, mode, activeRaceId, onRaceSelect,
+  onBudgetChange, onStakeChange, onRestrictionChange, onModeChange }: Props) {
   const id = useId();
   if (plan.status === 'unsupported') return null;
   const amount = parseCouponBudget(budget);
@@ -80,6 +90,22 @@ export default function CouponSummary({ gameType, plan, budget, stake, restrictS
           </div>
         )}
       </div>
+      <fieldset className="min-w-0">
+        <legend className="text-xs font-medium mb-1.5">Kupongmål</legend>
+        <div className="grid grid-cols-3 rounded-md border border-input p-0.5 gap-0.5">
+          {COUPON_MODES.map(value => (
+            <label key={value} className="min-w-0 cursor-pointer">
+              <input type="radio" name={`${id}-mode`} value={value} checked={mode === value}
+                onChange={() => onModeChange(value)} className="peer sr-only" aria-label={`Kupongmål ${modeLabels[value].label}`}
+                aria-describedby={`${id}-mode-hint`} />
+              <span className="flex h-10 items-center justify-center rounded px-1 text-sm font-medium text-muted-foreground peer-checked:bg-primary peer-checked:text-primary-foreground peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2">
+                {modeLabels[value].label}
+              </span>
+            </label>
+          ))}
+        </div>
+        <p id={`${id}-mode-hint`} className="mt-1.5 text-xs text-muted-foreground">{modeLabels[mode].hint}</p>
+      </fieldset>
       <div className="flex items-center justify-between gap-3">
         <label htmlFor={`${id}-singles`} className="inline-flex min-h-11 flex-col justify-center text-sm cursor-pointer">
           Begränsa spikar
@@ -106,6 +132,13 @@ export default function CouponSummary({ gameType, plan, budget, stake, restrictS
                 Modellskattning, {plan.counts.length} rätt: {(100 * plan.predictedAllCorrect).toLocaleString('sv-SE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} %
                 <span className="block text-[11px]">Inte verifierad live</span>
               </div>
+              {plan.valueIndex !== undefined && (
+                <div className="text-muted-foreground">
+                  Värde: <strong data-testid="coupon-value-per-leg" className="num font-medium text-foreground">{decimal(Math.pow(plan.valueIndex, 1 / plan.counts.length))}</strong> per avd
+                  {' · '}<strong data-testid="coupon-value-index" className="num font-medium text-foreground">{decimal(plan.valueIndex)}</strong> hela raden
+                  <span className="block text-[11px]">Väntad utdelning för {plan.counts.length} rätt mot spelarnas snittrad (1,00), prissatt med vinnaroddsen. Före avdrag, inte verifierad.</span>
+                </div>
+              )}
             </div>
           </div>
           {stake < 1 && <p className="text-xs text-muted-foreground">

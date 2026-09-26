@@ -20,7 +20,7 @@ interface V75ResultsProps {
 const V75Results: React.FC<V75ResultsProps> = ({ races, gameType, activeTab, onTabChange, couponController }) => {
   const legs = buildRaceLegs(races);
   const racePanelRef = React.useRef<HTMLDivElement>(null);
-  const { budget, setBudget, stake, setStake, restrictSingles, setRestrictSingles, plan: coupon } = couponController;
+  const { budget, setBudget, stake, setStake, restrictSingles, setRestrictSingles, mode, setMode, plan: coupon } = couponController;
   const firstTab = legs[0]?.tabValue ?? '';
   const selectedTab = legs.some(leg => leg.tabValue === activeTab) ? activeTab : firstTab;
 
@@ -32,13 +32,13 @@ const V75Results: React.FC<V75ResultsProps> = ({ races, gameType, activeTab, onT
   return (
     <DebugErrorBoundary>
       <div className={coupon.status === 'unsupported' ? '' : 'grid grid-cols-1 lg:grid-cols-[288px_minmax(0,1fr)] gap-6 lg:gap-8'}>
-        <CouponSummary gameType={gameType} plan={coupon} budget={budget} stake={stake} restrictSingles={restrictSingles}
+        <CouponSummary gameType={gameType} plan={coupon} budget={budget} stake={stake} restrictSingles={restrictSingles} mode={mode}
           activeRaceId={legs.find(leg => leg.tabValue === selectedTab)?.race.raceId}
           onRaceSelect={id => {
             onTabChange(`race-${id}`);
             racePanelRef.current?.scrollIntoView?.({ block: 'start' });
           }}
-          onBudgetChange={setBudget} onStakeChange={setStake} onRestrictionChange={setRestrictSingles} />
+          onBudgetChange={setBudget} onStakeChange={setStake} onRestrictionChange={setRestrictSingles} onModeChange={setMode} />
         <Tabs ref={racePanelRef} value={selectedTab} onValueChange={onTabChange} className="min-w-0 scroll-mt-[var(--analyzer-header-height,0px)]">
           <div className="sticky top-[var(--analyzer-header-height,0px)] z-10 bg-background border-b border-border pb-1 mb-4">
             <h2 className="text-xs font-medium text-muted-foreground py-2">Avdelningar</h2>
@@ -59,7 +59,8 @@ const V75Results: React.FC<V75ResultsProps> = ({ races, gameType, activeTab, onT
           </div>
           {legs.map(({ race, legNumber, tabValue }) => (
             <TabsContent key={race.raceId} value={tabValue} className="mt-0">
-              <DebugErrorBoundary><V75RaceDetails race={race} legNumber={legNumber} cover={coupon.coverage.get(race.raceId)} /></DebugErrorBoundary>
+              <DebugErrorBoundary><V75RaceDetails race={race} legNumber={legNumber} cover={coupon.coverage.get(race.raceId)}
+                leg={coupon.status === 'ready' ? coupon.legs.find(leg => leg.raceId === race.raceId) : undefined} /></DebugErrorBoundary>
             </TabsContent>
           ))}
         </Tabs>

@@ -2,15 +2,18 @@ import React from 'react';
 import { AlertTriangle } from "lucide-react";
 import { V75RaceResult } from './hooks/useV75Analysis';
 import CompactV75ResultsTable from './components/CompactV75ResultsTable';
+import type { CouponLegEstimate } from './utils/couponPlan';
 
 interface V75RaceDetailsProps {
   race: V75RaceResult;
   /** Horses to cover in this leg, decided across the whole card. */
   cover?: number;
+  /** The coupon's selection and per-horse estimates for this leg. */
+  leg?: CouponLegEstimate;
   legNumber: number;
 }
 
-const V75RaceDetails: React.FC<V75RaceDetailsProps> = ({ race, legNumber, cover }) => {
+const V75RaceDetails: React.FC<V75RaceDetailsProps> = ({ race, legNumber, cover, leg }) => {
   if (!race.analysisComplete) {
     return (
       <section role="status" className="border-l-2 border-destructive pl-4 py-2 space-y-2">
@@ -24,7 +27,7 @@ const V75RaceDetails: React.FC<V75RaceDetailsProps> = ({ race, legNumber, cover 
 
   return (
     <div className="space-y-4">
-      <CompactV75ResultsTable race={race} legNumber={legNumber} cover={cover} />
+      <CompactV75ResultsTable race={race} legNumber={legNumber} cover={cover} leg={leg} />
     </div>
   );
 };

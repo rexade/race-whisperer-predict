@@ -1,7 +1,7 @@
 import ExcelJS from 'exceljs';
 import type { V75RaceResult } from '@/components/v75/types/raceResultTypes';
 import { sortByPrediction, predictedSeconds } from '@/components/v75/utils/raceRanking';
-import { buildCouponPlan, DEFAULT_BUDGET_KR, type CouponOptions, type CouponPlan } from '@/components/v75/utils/couponPlan';
+import { buildCouponPlan, DEFAULT_BUDGET_KR, type CouponMode, type CouponOptions, type CouponPlan } from '@/components/v75/utils/couponPlan';
 import { GAME_TYPE_LABELS, type GameType } from '@/config/game';
 
 export interface AnalysisExportOptions extends CouponOptions { analysisDate?: string }
@@ -13,7 +13,9 @@ const unavailable: Record<Exclude<CouponPlan['status'], 'ready'>, string> = {
   'invalid-budget': 'Ingen kupong: budgeten är ogiltig.',
   'invalid-stake': 'Ingen kupong: insatsen gäller inte denna spelform.',
   unsupported: 'Ingen systemkupong för denna spelform.',
+  'no-market': 'Ingen kupong: vinnarodds eller streck saknas för minst en häst, så utdelningen kan inte vägas in.',
 };
+const modeNames: Record<CouponMode, string> = { hit: 'Träffchans', balanced: 'Balans', value: 'Värde' };
 const finite = (value: unknown): number | null => typeof value === 'number' && Number.isFinite(value) ? value : null;
 const percentage = (value: unknown, divisor: number): number | null => {
   const number = finite(value);
@@ -66,8 +68,8 @@ function bodyRow(sheet: ExcelJS.Worksheet, index: number, values: ExcelJS.CellVa
 
 /** Snapshot of the same rankings and coupon options shown in the results view. */
 export function buildAnalysisWorkbook(races: V75RaceResult[], options: AnalysisExportOptions = {}): ExcelJS.Workbook {
-  const { gameType = 'V75', budgetKr = DEFAULT_BUDGET_KR, stake = 1, restrictSingles = false, analysisDate } = options;
-  const plan = buildCouponPlan(races, { gameType, budgetKr, stake, restrictSingles });
+  const { gameType = 'V75', budgetKr = DEFAULT_BUDGET_KR, stake = 1, restrictSingles = false, mode = 'hit', analysisDate } = options;
+  const plan = buildCouponPlan(races, { gameType, budgetKr, stake, restrictSingles, mode });
   const workbook = new ExcelJS.Workbook();
   workbook.creator = 'TrotAnalyzer';
   workbook.title = GAME_TYPE_LABELS[gameType] + '-analys';
@@ -84,13 +86,19 @@ export function buildAnalysisWorkbook(races: V75RaceResult[], options: AnalysisE
   summary.getCell('A3').font = { name: 'Arial', size: 10, color: { argb: colors.muted } };
   bodyRow(summary, 5, ['Budget', finite(budgetKr), 'Insatsandel', stake, 'Radpris', plan.status === 'ready' ? plan.rowCostKr : null]);
   bodyRow(summary, 6, ['Rader', null, 'Systemkostnad', null, 'Alla rätt', plan.status === 'ready' ? plan.predictedAllCorrect : null]);
+  const valueIndex = plan.status === 'ready' ? plan.valueIndex ?? null : null;
+  bodyRow(summary, 7, ['Kupongmål', modeNames[mode], 'Värdeindex', valueIndex, 'Per avdelning',
+    valueIndex !== null && plan.status === 'ready' ? Math.pow(valueIndex, 1 / plan.counts.length) : null]);
   ['B5', 'F5', 'D6'].forEach(cell => { summary.getCell(cell).numFmt = moneyFormat; });
+  summary.getCell('D7').numFmt = '0.00';
+  summary.getCell('F7').numFmt = '0.00';
   summary.getCell('D5').numFmt = '0%';
   summary.getCell('F6').numFmt = '0.00%';
   summary.getCell('B6').numFmt = '#,##0';
   summary.mergeCells('A8:H8');
   summary.getCell('A8').value = plan.status === 'ready'
-    ? 'Alla rätt är en modellskattning, inte verifierad live. Oberoende avdelningar antas.' : unavailable[plan.status];
+    ? 'Alla rätt och värdeindex är skattningar, inte verifierade live. Oberoende avdelningar antas. Värdeindex 1,00 = spelarnas snittrad; värdet prissätts med vinnaroddsen mot strecket, före avdrag.'
+    : unavailable[plan.status];
   summary.getCell('A8').font = { name: 'Arial', size: 10, color: { argb: plan.status === 'ready' ? colors.muted : colors.warning } };
   summary.mergeCells('A9:H9');
   summary.getCell('A9').value = (restrictSingles ? 'Spikar endast vid odds högst 2,00.' : 'Inget oddsgränsvillkor för spikar.')
@@ -103,6 +111,7 @@ export function buildAnalysisWorkbook(races: V75RaceResult[], options: AnalysisE
     const ordered = [...ranked, ...race.horses.filter(h => !Number.isFinite(predictedSeconds(h)))];
     const chosen = plan.status === 'ready' ? plan.selections[index].numbers : undefined;
     const selected = new Set(chosen);
+    const estimates = new Map(plan.status === 'ready' ? plan.legs[index].horses.map(h => [h.startNumber, h]) : []);
     const sheetName = 'Avd ' + (index + 1);
     bodyRow(summary, index + 12, [
       { text: String(index + 1), hyperlink: "#'" + sheetName + "'!A1" }, race.raceNumber, race.track ?? null,
@@ -111,43 +120,46 @@ export function buildAnalysisWorkbook(races: V75RaceResult[], options: AnalysisE
     ]);
     summary.getRow(index + 12).height = Math.max(30, 15 * Math.ceil((chosen?.join(', ').length ?? 0) / 28));
     const sheet = prepareSheet(workbook, sheetName,
-      [8, 8, 29, 11, 13, 11, 11, 25, 8, 13, 13, 13, 13, 12, 12, 28],
+      [8, 8, 29, 11, 13, 11, 11, 25, 8, 13, 13, 13, 13, 12, 12, 28, 12, 12, 10],
       'Avdelning ' + (index + 1) + ' - ' + (race.track ?? ''), 'H');
-    sheet.mergeCells('J2:P2');
+    sheet.mergeCells('J2:S2');
     sheet.getCell('J2').value = { text: 'Till översikten', hyperlink: "#'Översikt'!A1" };
     sheet.getCell('J2').font = { name: 'Arial', size: 10, color: { argb: colors.header }, underline: true };
-    sheet.mergeCells('A3:P3');
+    sheet.mergeCells('A3:S3');
     sheet.getCell('A3').value = 'Banlopp ' + race.raceNumber + '. ' + (race.distance ?? '-') + ' m. '
       + (race.startMethod === 'volte' ? 'Voltstart.' : 'Autostart.') + (!race.analysisComplete ? ' Analys ofullständig.' : '')
       + ' Rangordning enligt appen; osäkra tider får 0,2 s tillägg.';
     sheet.getCell('A3').font = { name: 'Arial', size: 10, color: { argb: colors.muted } };
-    header(sheet, 5, ['Rank', 'Nr', 'Häst', 'Kupong', 'Prognos /km', 'Vinnarodds', 'Streck', 'Kusk', 'Spår', 'Grundtid /km', 'Rekord /km', 'Dataunderlag', 'Startpoäng', 'Platsandel', 'Vinstandel', 'Status']);
+    header(sheet, 5, ['Rank', 'Nr', 'Häst', 'Kupong', 'Prognos /km', 'Vinnarodds', 'Streck', 'Kusk', 'Spår', 'Grundtid /km', 'Rekord /km', 'Dataunderlag', 'Startpoäng', 'Platsandel', 'Vinstandel', 'Status', 'Modellchans', 'Vinnarchans', 'Värde']);
     ordered.forEach((horse, i) => {
       const number = horse.startNumber ?? horse.postPosition;
       const validTime = Number.isFinite(predictedSeconds(horse));
       const status = !validTime ? 'Prognos saknas' : horse.warning ? 'Varning: ' + horse.warning.message : horse.uncertain ? 'Osäker prognos' : 'OK';
+      const estimate = estimates.get(number);
       bodyRow(sheet, i + 6, [validTime ? i + 1 : null, number, horse.horseName, chosen ? (selected.has(number) ? 'Ja' : 'Nej') : null,
         validTime ? predictedSeconds(horse) / 86400 : null, horse.liveOdds && horse.liveOdds > 1 ? finite(horse.liveOdds) : null,
         percentage(horse.betDistribution, 100), horse.driverName || null, horse.postPosition,
         excelTime(horse.rawKmTime ?? horse.modernNormalizedResult?.rawTime), excelTime(horse.bestRecordTime),
         percentage(horse.confidence, 100), finite(horse.statistics?.startPoints), percentage(horse.statistics?.placePercentage, 10000),
         percentage(horse.statistics?.winPercentage, 10000), status,
+        estimate ? estimate.probability : null, estimate?.marketProbability ?? null, estimate?.value ?? null,
       ], selected.has(number));
       if (status !== 'OK') sheet.getCell(i + 6, 16).font = { name: 'Arial', size: 10, color: { argb: colors.warning } };
       if (status.length > 40) sheet.getRow(i + 6).height = Math.max(30, Math.ceil(status.length / 26) * 13);
     });
     [5, 10, 11].forEach(col => { sheet.getColumn(col).numFmt = 'm:ss.0'; });
-    [7, 12, 14, 15].forEach(col => { sheet.getColumn(col).numFmt = '0.0%'; });
+    [7, 12, 14, 15, 17, 18].forEach(col => { sheet.getColumn(col).numFmt = '0.0%'; });
+    sheet.getColumn(19).numFmt = '0.00';
     sheet.getColumn(6).numFmt = '0.00';
     sheet.getColumn(13).numFmt = '#,##0';
     sheet.views = [{ state: 'frozen', xSplit: 3, ySplit: 5, showGridLines: false, activeCell: 'D6' }];
-    sheet.autoFilter = { from: 'A5', to: 'P' + Math.max(5, ordered.length + 5) };
+    sheet.autoFilter = { from: 'A5', to: 'S' + Math.max(5, ordered.length + 5) };
     const noteRow = ordered.length + 7;
-    sheet.mergeCells('A' + noteRow + ':P' + noteRow);
-    sheet.getCell('A' + noteRow).value = 'Dataunderlag beskriver historikens täckning, inte vinstchans. Tomma celler betyder att uppgiften saknas. Exporten är en ögonblicksbild.';
+    sheet.mergeCells('A' + noteRow + ':S' + noteRow);
+    sheet.getCell('A' + noteRow).value = 'Dataunderlag beskriver historikens täckning, inte vinstchans. Modellchans är kupongens kalibrerade vinstchans. Vinnarchans är vinnaroddsens chans justerad för favorit–långskottseffekten; värde = vinnarchans / streck. Tomma celler betyder att uppgiften saknas. Exporten är en ögonblicksbild.';
     sheet.getCell('A' + noteRow).font = { name: 'Arial', size: 10, color: { argb: colors.muted } };
     // ExcelJS documents A3 as 8, but its PaperSize enum omits that member.
-    sheet.pageSetup = { ...sheet.pageSetup, paperSize: 8 as ExcelJS.PaperSize, printTitlesRow: '1:5', printArea: 'A1:P' + noteRow };
+    sheet.pageSetup = { ...sheet.pageSetup, paperSize: 8 as ExcelJS.PaperSize, printTitlesRow: '1:5', printArea: 'A1:S' + noteRow };
   });
   if (plan.status === 'ready') {
     summary.getCell('B6').value = { formula: 'PRODUCT(E12:E' + (races.length + 11) + ')', result: plan.rows };

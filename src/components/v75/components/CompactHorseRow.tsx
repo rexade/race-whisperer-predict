@@ -8,6 +8,7 @@ import { getLatestKmTimeDisplay } from '../../../services/kmTimeRecords';
 import { hasAnyFlag, computeReliabilityScore, type HorseConfidenceFlags } from '../utils/confidenceFlags';
 import { horseResultDomId } from '../utils/horseResultIdentity';
 import { fieldStrength, rankingScoreSeconds } from '../utils/raceRanking';
+import { VALUE_HIGHLIGHT, type CouponHorseEstimate } from '../utils/couponPlan';
 
 interface CompactHorseRowProps {
   horse: V75HorseResult;
@@ -20,7 +21,12 @@ interface CompactHorseRowProps {
   isValuePick?: boolean;
   /** Shortest distance in the field — the front line a handicap's tillägg is measured from. */
   frontLineDistance?: number;
+  /** Coupon model's win probability and value against streck for this horse. */
+  estimate?: CouponHorseEstimate;
 }
+
+const percent = (value: number) => (100 * value).toLocaleString('sv-SE', { maximumFractionDigits: value < 0.1 ? 1 : 0 });
+const ratio = (value: number) => value.toLocaleString('sv-SE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 const uncertainLabel: Record<string, string> = {
   best_only: "Best raw time used — no valid normalized samples available",
@@ -146,7 +152,7 @@ const ReliabilityDot: React.FC<{ score: number; tooltip: string }> = ({ score, t
 
 // ──────────────────────────────────────────────────────────────────────────────
 
-const CompactHorseRow: React.FC<CompactHorseRowProps> = ({ horse, rank, fieldSeconds, isSelected, isValuePick, frontLineDistance }) => {
+const CompactHorseRow: React.FC<CompactHorseRowProps> = ({ horse, rank, fieldSeconds, isSelected, isValuePick, frontLineDistance, estimate }) => {
   // Collapsed by default. A handicap field runs to thirteen horses; showing every
   // form signal for all of them puts about three on a phone screen.
   const [expanded, setExpanded] = useState(false);
@@ -249,7 +255,9 @@ const CompactHorseRow: React.FC<CompactHorseRowProps> = ({ horse, rank, fieldSec
                   </span>
                 </TooltipTrigger>
                 <TooltipContent>
-                  The model ranks this horse well above its betting support ({horse.betDistribution?.toFixed(1)}% of bets) — a potential value play
+                  {estimate?.value !== undefined
+                    ? 'Understreckad: vinnarspelet ger hästen större chans än strecket betalar för'
+                    : `The model ranks this horse well above its betting support (${horse.betDistribution?.toFixed(1)}% of bets) — a potential value play`}
                 </TooltipContent>
               </Tooltip>
             )}
@@ -293,6 +301,27 @@ const CompactHorseRow: React.FC<CompactHorseRowProps> = ({ horse, rank, fieldSec
               {horse.liveOdds !== undefined && <span className="whitespace-nowrap">odds <span className="font-semibold text-foreground/80">{horse.liveOdds.toFixed(2).replace('.', ',')}</span></span>}
               {horse.liveOdds !== undefined && horse.betDistribution !== undefined && ' · '}
               {horse.betDistribution !== undefined && <span className="whitespace-nowrap">streck <span className="font-semibold text-foreground/80">{horse.betDistribution.toFixed(0)}%</span></span>}
+            </div>
+          )}
+          {/* The coupon's own numbers: model win chance, and what it is worth against the streck */}
+          {estimate && (
+            <div className="num text-[11px] text-muted-foreground text-center flex flex-wrap justify-center gap-x-1" data-testid="horse-estimate">
+              <span className="whitespace-nowrap">chans <span className="font-semibold text-foreground/80">{percent(estimate.probability)}%</span></span>
+              {estimate.value !== undefined && (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <span className="whitespace-nowrap cursor-default">
+                      {' · '}värde <span className={`font-semibold ${estimate.value >= VALUE_HIGHLIGHT ? 'text-success' : estimate.value < 0.8 ? 'text-destructive' : 'text-foreground/80'}`}>{ratio(estimate.value)}</span>
+                    </span>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    {estimate.marketProbability !== undefined && estimate.share !== undefined
+                      ? `Vinnarspelets chans ${percent(estimate.marketProbability)} % (justerad för favorit–långskottseffekten) delad med strecket ${percent(estimate.share)} %. `
+                      : 'Vinstchans delad med strecket. '}
+                    Över 1 är hästen understreckad, under 1 överstreckad.
+                  </TooltipContent>
+                </Tooltip>
+              )}
             </div>
           )}
         </div>

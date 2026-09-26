@@ -5,12 +5,15 @@ import { V75RaceResult } from '../hooks/useV75Analysis';
 import CompactHorseRow from './CompactHorseRow';
 import { sortByPrediction, winnerMargin as calcWinnerMargin, valuePickKeys, rankingScoreSeconds, predictedSeconds } from '../utils/raceRanking';
 import { horseResultKey } from '../utils/horseResultIdentity';
+import { VALUE_HIGHLIGHT, type CouponLegEstimate } from '../utils/couponPlan';
 
 interface CompactV75ResultsTableProps {
   race: V75RaceResult;
   legNumber: number;
   /** Horses to cover in this leg, decided across the whole card. */
   cover?: number;
+  /** The coupon's selection and per-horse estimates; a selection need not be the top ranks. */
+  leg?: CouponLegEstimate;
 }
 
 /**
@@ -25,7 +28,7 @@ interface CompactV75ResultsTableProps {
 const coverLabel = (n: number) => (n === 1 ? '1 häst i kupongen' : `${n} hästar i kupongen`);
 
 
-const CompactV75ResultsTable: React.FC<CompactV75ResultsTableProps> = ({ race, legNumber, cover }) => {
+const CompactV75ResultsTable: React.FC<CompactV75ResultsTableProps> = ({ race, legNumber, cover, leg }) => {
   const sortedHorses = sortByPrediction(race.horses);
   const horsesWithoutTimes = race.horses.filter(horse => !Number.isFinite(predictedSeconds(horse)));
 
@@ -37,6 +40,7 @@ const CompactV75ResultsTable: React.FC<CompactV75ResultsTableProps> = ({ race, l
   // Winner margin (confidence signal) + market-vs-model value picks
   const winnerMargin = calcWinnerMargin(sortedHorses);
   const valuePicks = valuePickKeys(sortedHorses);
+  const estimates = new Map(leg?.horses.map(h => [h.startNumber, h]));
 
   // Computed once per race and passed down: every row's bar is scaled against
   // the same field, so the bars are comparable within the leg and meaningless
@@ -94,8 +98,13 @@ const CompactV75ResultsTable: React.FC<CompactV75ResultsTableProps> = ({ race, l
               horse={horse}
               rank={index + 1}
               fieldSeconds={fieldSeconds}
-              isSelected={cover === undefined ? undefined : index < cover}
-              isValuePick={valuePicks.has(horseResultKey(horse))}
+              isSelected={leg ? estimates.get(horse.startNumber ?? horse.postPosition)?.selected === true
+                : cover === undefined ? undefined : index < cover}
+              estimate={estimates.get(horse.startNumber ?? horse.postPosition)}
+              // With coupon estimates the badge follows the priced value shown on the row;
+              // without them it keeps the older model-versus-streck rank comparison.
+              isValuePick={leg ? (estimates.get(horse.startNumber ?? horse.postPosition)?.value ?? 0) >= VALUE_HIGHLIGHT
+                : valuePicks.has(horseResultKey(horse))}
               frontLineDistance={frontLineDistance}
             />
           ))}

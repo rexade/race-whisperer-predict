@@ -79,7 +79,7 @@ describe('coupon controls in results', () => {
       container.querySelector<HTMLInputElement>('input[aria-label="Insats 30 %"]')!.click();
     });
     render('V86');
-    expect(container.querySelector('input[type="radio"]')).toBeNull();
+    expect(container.querySelector('input[aria-label^="Insats"]')).toBeNull();
     expect(container.textContent).toContain('Sänkt insats gäller bara V85');
     expect(container.textContent).toContain('0,25 kr/rad');
     render('vinnare');
@@ -93,6 +93,28 @@ describe('coupon controls in results', () => {
     expect(container.textContent).toContain('Ingen komplett kupong');
     expect(value('coupon-cost')).toBeUndefined();
   });
+  it('switches the coupon goal and reports the value index when streck is complete', () => {
+    const marked = races.map(race => ({ ...race, horses: race.horses.map((h, n) => ({ ...h, betDistribution: [60, 10, 10, 8, 7, 5][n] })) }));
+    render('V85', marked);
+    expect(value('coupon-value-index')).toBeTruthy();
+    act(() => container.querySelector<HTMLInputElement>('input[aria-label="Kupongmål Värde"]')!.click());
+    const expected = buildCouponPlan(marked, { mode: 'value' });
+    if (expected.status !== 'ready') throw Error('No coupon');
+    expect(value('coupon-shape')).toBe(expected.counts.join('-'));
+    expect(value('coupon-value-index')).toBe(expected.valueIndex!.toLocaleString('sv-SE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+    expect(container.textContent).toContain('Högst väntad utdelning');
+  });
+
+  it('explains instead of guessing when streck is missing for a payout goal', () => {
+    render();
+    expect(value('coupon-value-index')).toBeUndefined();
+    act(() => container.querySelector<HTMLInputElement>('input[aria-label="Kupongmål Balans"]')!.click());
+    expect(container.querySelector('[role="status"]')?.textContent).toContain('eller streck saknas');
+    expect(value('coupon-cost')).toBeUndefined();
+    act(() => container.querySelector<HTMLInputElement>('input[aria-label="Kupongmål Träffchans"]')!.click());
+    expect(value('coupon-cost')).toBeTruthy();
+  });
+
   it('accepts Swedish budget decimals and makes step controls operable', () => {
     render();
     changeBudget('150,50');

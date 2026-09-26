@@ -104,12 +104,38 @@ describe('Excel analysis export', () => {
     expect(sheet.getCell('C6').value).toBe('=1+1');
     expect(sheet.getCell('C6').type).toBe(ExcelJS.ValueType.String);
     expect(sheet.views[0]).toMatchObject({ state: 'frozen', ySplit: 5, xSplit: 3 });
-    expect(sheet.autoFilter).toBe('A5:P11');
+    expect(sheet.autoFilter).toBe('A5:S11');
     expect(sheet.getCell('A5').font.bold).toBe(true);
     expect(sheet.getCell('D6').fill).toMatchObject({ fgColor: { argb: 'E6F2EF' } });
     expect(reopened.getWorksheet('Översikt')!.getCell('B6').formula).toBe('PRODUCT(E12:E19)');
     expect(reopened.getWorksheet('Översikt')!.getCell('D6').result).toBeGreaterThan(0);
     expect(reopened.getWorksheet('Översikt')!.getCell('A12').value).toMatchObject({ hyperlink: "#'Avd 1'!A1" });
+  });
+
+  it('exports the coupon goal, value index and each horse\'s model chance and value', () => {
+    const data = races().map(race => ({ ...race, horses: race.horses.map((h, n) => ({ ...h, betDistribution: [60, 10, 10, 8, 7, 5][n] })) }));
+    const options = { gameType: 'V85' as const, mode: 'value' as const };
+    const plan = buildCouponPlan(data, options);
+    if (plan.status !== 'ready' || plan.valueIndex === undefined) throw Error('Expected coupon');
+    const book = buildAnalysisWorkbook(data, options);
+    const summary = book.getWorksheet('Översikt')!;
+    expect(summary.getCell('B7').value).toBe('Värde');
+    expect(summary.getCell('D7').value).toBe(plan.valueIndex);
+    expect(summary.getCell('F7').value).toBeCloseTo(Math.pow(plan.valueIndex, 1 / 8), 12);
+    data.forEach((race, i) => {
+      const sheet = book.getWorksheet('Avd ' + (i + 1))!;
+      const selected = race.horses.flatMap((_, n) => sheet.getCell(n + 6, 4).value === 'Ja' ? [sheet.getCell(n + 6, 2).value] : []);
+      expect(selected).toEqual(plan.selections[i].numbers);
+      plan.legs[i].horses.forEach((horse, n) => {
+        expect(sheet.getCell(n + 6, 17).value).toBe(horse.probability);
+        expect(sheet.getCell(n + 6, 18).value).toBe(horse.marketProbability);
+        expect(sheet.getCell(n + 6, 19).value).toBe(horse.value);
+      });
+    });
+    const plain = buildAnalysisWorkbook(races(), { gameType: 'V85' });
+    expect(plain.getWorksheet('Översikt')!.getCell('B7').value).toBe('Träffchans');
+    expect(plain.getWorksheet('Översikt')!.getCell('D7').value).toBeNull();
+    expect(plain.getWorksheet('Avd 1')!.getCell('S6').value).toBeNull();
   });
 
   it('uses the analyzed game type and date in the filename', () => {

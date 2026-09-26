@@ -1,5 +1,9 @@
 import { sortByPrediction, rankingScoreSeconds } from './raceRanking';
-import { calibrateWinProbabilities, allocateBudget } from '@/services/analysis/ticketBudget';
+import {
+  calibrateWinProbabilities, allocateBudget, allocateWithHitFloor, legValues, normalizeShares, summarizeSelections,
+  type ValueLeg,
+} from '@/services/analysis/ticketBudget';
+import { marketProbabilities } from '@/services/analysis/marketProbability';
 import { couponCalibration, LEGACY_COUPON_TEMPERATURE } from '@/services/analysis/couponCalibration';
 import type { V75RaceResult } from '../types/raceResultTypes';
 import type { GameType } from '@/config/game';
@@ -11,6 +15,29 @@ export const COUPON_TEMPERATURE = LEGACY_COUPON_TEMPERATURE;
 export const SPIK_MAX_ODDS = 2;
 export const V85_STAKES = [1, 0.7, 0.5, 0.3] as const;
 export type CouponStake = typeof V85_STAKES[number];
+
+/**
+ * What the coupon is built to maximize.
+ *
+ * - hit: the chance that every leg is covered (the original planner).
+ * - balanced: the highest expected payout keeping at least half that chance.
+ * - value: the highest expected payout keeping at least a quarter of it.
+ *
+ * Hit chance always comes from the model. The payout is priced by comparing
+ * a win chance with the public's streck: by default the win-pool odds,
+ * corrected for the favourite-longshot bias, because the model's softmax
+ * probabilities are flatter than the market for longshots and would invent
+ * value there. The payout modes are untested against real settlements; see
+ * docs/value-coupon-2026-09-26.md and scripts/evaluate-value-coupons.ts.
+ */
+export type CouponMode = 'hit' | 'balanced' | 'value';
+export const COUPON_MODES: readonly CouponMode[] = ['hit', 'balanced', 'value'];
+/** Share of the best achievable hit chance each goal must keep. */
+export const COUPON_HIT_FLOOR: Record<CouponMode, number> = { hit: 1, balanced: 0.5, value: 0.25 };
+/** Value from which a horse is shown as under-marked (and at which the row turns green). */
+export const VALUE_HIGHLIGHT = 1.2;
+/** Which win chance prices the payout: sharpened win-pool odds (app default) or the model. */
+export type CouponValueSource = 'market' | 'model';
 
 // ATG's row prices and V85 reduced-stake rules, checked 2026-09-16.
 // Sources and scope: docs/coupon-optimizer-protocol-2026-09-16.md.
@@ -28,6 +55,9 @@ export interface CouponOptions {
   gameType?: GameType;
   stake?: CouponStake;
   restrictSingles?: boolean;
+  mode?: CouponMode;
+  /** Offline comparisons only; the app always prices value from the market. */
+  valueSource?: CouponValueSource;
 }
 
 export interface CouponLegProbabilities {
@@ -48,34 +78,69 @@ function budgetLimits(options: CouponOptions) {
   return { rowCostOre, rowLimit, maxRows: Math.min(Math.floor(budgetOre / rowCostOre), rowLimit) };
 }
 
+const canSingle = (odds?: number) => Number.isFinite(odds) && odds! > 1 && odds! <= SPIK_MAX_ODDS;
+
 /** Probability-only interface for audits. No outcomes enter the allocation. */
 export function allocateCouponCoverage(legs: CouponLegProbabilities[], options: CouponOptions = {}): number[] {
   const { maxRows } = budgetLimits(options);
-  const minCover = legs.map(leg => options.restrictSingles
-    && !(Number.isFinite(leg.topOdds) && leg.topOdds! > 1 && leg.topOdds! <= SPIK_MAX_ODDS) ? 2 : 1);
+  const minCover = legs.map(leg => options.restrictSingles && !canSingle(leg.topOdds) ? 2 : 1);
   return allocateBudget(legs.map(leg => leg.probabilities), maxRows, minCover);
+}
+
+export interface CouponHorseEstimate {
+  startNumber: number;
+  /** Calibrated model win probability within the leg. */
+  probability: number;
+  /** Sharpened win-pool probability, when every horse in the leg has odds. */
+  marketProbability?: number;
+  /** Streck normalized over the active field, when the whole leg has it. */
+  share?: number;
+  /** Pricing win chance / streck: 1 means the crowd marks the horse exactly as often as it wins. */
+  value?: number;
+  selected: boolean;
+}
+
+export interface CouponLegEstimate {
+  raceId: string;
+  /** Every ranked horse, in ranking order. */
+  horses: CouponHorseEstimate[];
 }
 
 export type CouponPlan = {
   status: 'ready';
+  mode: CouponMode;
   coverage: Map<string, number>;
   counts: number[];
+  /** Selected start numbers per leg, in ranking order. */
   selections: { raceId: string; numbers: number[] }[];
+  legs: CouponLegEstimate[];
   rows: number;
   costKr: number;
   rowCostKr: number;
   rowLimit: number;
   predictedAllCorrect: number;
+  /** Mean row value against the crowd's average row (1 = the same); absent without complete market data. */
+  valueIndex?: number;
+  valueSource: CouponValueSource;
+  /** Weight on expected payout the goal settled on (0 = pure hit chance). */
+  payoutWeight: number;
   probabilityCalibration: string;
   probabilityTemperature: number;
 } | {
-  status: 'unsupported' | 'incomplete' | 'invalid-budget' | 'invalid-stake' | 'infeasible';
+  status: 'unsupported' | 'incomplete' | 'invalid-budget' | 'invalid-stake' | 'infeasible' | 'no-market';
   coverage: Map<string, number>;
 };
 
+/** Streck for a whole ranked leg, or undefined when any active horse lacks it. */
+function legShares(horses: V75RaceResult['horses']): number[] | undefined {
+  const shares = horses.map(h => h.betDistribution);
+  if (shares.some(s => typeof s !== 'number' || !Number.isFinite(s) || s < 0)) return undefined;
+  try { return normalizeShares(shares as number[]); } catch { return undefined; }
+}
+
 /** Fail closed: a partial field/card must never masquerade as a valid coupon. */
 export function buildCouponPlan(races: V75RaceResult[], options: CouponOptions = {}): CouponPlan {
-  const { gameType = 'V85', stake = 1 } = options;
+  const { gameType = 'V85', stake = 1, mode = 'hit', valueSource = 'market' } = options;
   const rules = COUPON_RULES[gameType];
   const unavailable = (status: Exclude<CouponPlan['status'], 'ready'>): CouponPlan => ({ status, coverage: new Map() });
   if (!rules) return unavailable('unsupported');
@@ -90,21 +155,50 @@ export function buildCouponPlan(races: V75RaceResult[], options: CouponOptions =
     return unavailable('incomplete');
   }
   const calibration = couponCalibration(races, gameType);
-  const legs = ranked.map(horses => ({
-    probabilities: calibrateWinProbabilities(horses.map(rankingScoreSeconds), calibration.temperature),
-    topOdds: horses[0].liveOdds,
-  }));
-  const counts = allocateCouponCoverage(legs, options);
-  if (counts.length !== races.length) return unavailable('infeasible');
+  const probabilities = ranked.map(horses => calibrateWinProbabilities(horses.map(rankingScoreSeconds), calibration.temperature));
+  const shares = ranked.map(legShares);
+  const market = ranked.map(horses => marketProbabilities(horses.map(h => h.liveOdds)));
+  const pricing = valueSource === 'market' ? market : probabilities;
+  const marketComplete = shares.every(Boolean) && pricing.every(Boolean);
+  if (mode !== 'hit' && !marketComplete) return unavailable('no-market');
+  const valueLegs: ValueLeg[] | undefined = marketComplete
+    ? ranked.map((_, i) => ({ probabilities: probabilities[i], valueProbabilities: pricing[i]!, shares: shares[i]! }))
+    : undefined;
+
+  let selectedIndices: number[][];
+  let payoutWeight = 0;
+  if (mode === 'hit') {
+    const counts = allocateCouponCoverage(ranked.map((horses, i) => ({ probabilities: probabilities[i], topOdds: horses[0].liveOdds })), options);
+    if (counts.length !== races.length) return unavailable('infeasible');
+    selectedIndices = counts.map(n => Array.from({ length: n }, (_, i) => i));
+  } else {
+    // A single must be a short-priced horse under the restriction, whichever horse it is.
+    const legs: ValueLeg[] = ranked.map((horses, i) => ({ ...valueLegs![i],
+      singleEligible: options.restrictSingles ? horses.map(h => canSingle(h.liveOdds)) : undefined }));
+    const allocation = allocateWithHitFloor(legs, limits.maxRows, COUPON_HIT_FLOOR[mode]);
+    if (allocation.counts.length !== races.length) return unavailable('infeasible');
+    selectedIndices = allocation.selections;
+    payoutWeight = allocation.valueWeight;
+  }
+
+  const counts = selectedIndices.map(s => s.length);
   const rows = counts.reduce((a, b) => a * b, 1);
+  const legs: CouponLegEstimate[] = races.map((race, i) => {
+    const chosen = new Set(selectedIndices[i]);
+    const values = valueLegs ? legValues(valueLegs[i]) : undefined;
+    return { raceId: race.raceId, horses: ranked[i].map((horse, n) => ({
+      startNumber: horse.startNumber ?? horse.postPosition, probability: probabilities[i][n],
+      marketProbability: market[i]?.[n], share: shares[i]?.[n], value: values?.[n], selected: chosen.has(n),
+    })) };
+  });
   return {
-    status: 'ready', counts, rows,
+    status: 'ready', mode, valueSource, payoutWeight, counts, rows, legs,
     probabilityCalibration: calibration.id, probabilityTemperature: calibration.temperature,
     coverage: new Map(races.map((race, i) => [race.raceId, counts[i]])),
-    selections: races.map((race, i) => ({ raceId: race.raceId,
-      numbers: ranked[i].slice(0, counts[i]).map(h => h.startNumber ?? h.postPosition) })),
+    selections: legs.map(leg => ({ raceId: leg.raceId, numbers: leg.horses.filter(h => h.selected).map(h => h.startNumber) })),
     costKr: rows * limits.rowCostOre / 100, rowCostKr: limits.rowCostOre / 100, rowLimit: limits.rowLimit,
-    predictedAllCorrect: legs.reduce((p, leg, i) => p * leg.probabilities.slice(0, counts[i]).reduce((a, b) => a + b, 0), 1),
+    predictedAllCorrect: selectedIndices.reduce((p, chosen, i) => p * chosen.reduce((sum, n) => sum + probabilities[i][n], 0), 1),
+    valueIndex: valueLegs ? summarizeSelections(valueLegs, selectedIndices).valueIndex : undefined,
   };
 }
 
