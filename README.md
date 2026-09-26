@@ -7,7 +7,9 @@ establish a live betting advantage.
 
 V43 remains the factory default. V44 is a selectable experimental preset.
 See [current application status](docs/PROJECT_STATUS.md) for model evidence,
-coupon behavior and the distinction between app features and offline experiments.
+coupon behavior and the distinction between app features and offline experiments,
+and the [2026-09-26 review](docs/review-2026-09-26.md) for why first-choice
+accuracy has plateaued and how the payout-aware coupon goals should be evaluated.
 
 Two parts:
 
@@ -72,6 +74,8 @@ npx tsx scripts/collect-dataset.ts     # resumable ATG collector → calibration
 npx tsx scripts/kfold-multistart.ts    # honest k-fold + multistart optimization
 npx tsx scripts/eval-holdout.ts        # compare weight configs on a chronological holdout
 npx tsx scripts/predict.ts             # CLI predictions for a game
+npx tsx scripts/evaluate-value-coupons.ts --dataset <file> --from <date> --through <date> --out <dir>
+                                       # log loss, streck-priced value and coupon goals
 ```
 
 See the [script index](scripts/README.md) before running historical experiments;

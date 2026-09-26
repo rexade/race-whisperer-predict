@@ -1,6 +1,6 @@
 # Application and experiment status
 
-Updated 2026-09-17.
+Updated 2026-09-26.
 
 ## Application
 
@@ -10,6 +10,10 @@ Updated 2026-09-17.
   and strictly beat both DEFAULT and V44 on the same complete evaluation races.
   Passing the offline screen alone is not release approval or a future guarantee.
 - Coupon planner: exact rectangular prefix allocation at the selected budget and supported stake. See [optimizer](coupon-optimizer-2026-09-16.md).
+- Coupon goals (2026-09-26): Träffchans (default, the planner above), Balans and Värde. The latter
+  two maximize expected payout, pricing win-pool odds against streck, while keeping 1/2 or 1/4 of
+  the best hit chance. Not yet evaluated on real settlements. See [payout-aware goals](value-coupon-2026-09-26.md)
+  and the [repository review](review-2026-09-26.md).
 - Corrected source extraction: preserves scratches, genuine zeros, unknown equipment and consistent units. See [data repairs](dataset-repair-2026-09-15.md).
 - Shared coupon settings drive the results and Excel export. See [UI verification](ui-polish-2026-09-16.md) and [Excel verification](excel-export-2026-09-16.md).
 - Analysis refreshes market, equipment and scratch data before scoring. Missing
@@ -35,6 +39,9 @@ Updated 2026-09-17.
 ## Offline only
 
 Scripts and dated reports document experiments; they are not enabled app strategies.
+
+- [Payout-aware evaluation](value-coupon-2026-09-26.md#evaluate-on-the-frozen-data): `scripts/evaluate-value-coupons.ts`
+  scores log loss, streck-priced value buckets and every coupon goal on frozen data. Not yet run on real data.
 
 - [V86 annual data collection](v86-data-collection-2026-09-17.md): official sources for
   2025-09-17 through 2026-09-16; retrospective inputs, not saved live predictions.
