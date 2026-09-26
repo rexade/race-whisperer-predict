@@ -27,6 +27,7 @@ directories. Git deliberately excludes generated data and reports.
 | Coupon misses | `diagnose-coupon-misses.py` | [Diagnostics](../docs/coupon-diagnostics-2026-09-16.md) |
 | V44 probabilities | `calibrate-v44-probabilities.ts` | [Temporal comparison](../docs/v44-probability-calibration-2026-09-17.md) |
 | A/B/C reduced rows | `evaluate-abc-coupons.ts` | [Experiment, not active](../docs/abc-coupon-2026-09-17.md) |
+| Payout-aware coupon goals | `evaluate-value-coupons.ts` | [Design and how to read it](../docs/value-coupon-2026-09-26.md) |
 | Historical margins | `fetch-margin-experiment.ts`, `evaluate-margin-experiment.ts` | [Experiment](../docs/margin-experiment-2026-09-16.md) |
 
 `shadow-ticket.ts` is a compatibility entry point for the verified coupon audit.
@@ -56,6 +57,7 @@ npx tsc --noEmit -p scripts/tsconfig.joint.json
 npx tsc --noEmit -p scripts/tsconfig.coupon.json
 npx tsc --noEmit -p scripts/tsconfig.margin.json
 npx tsc --noEmit -p scripts/tsconfig.abc.json
+npx tsc --noEmit -p scripts/tsconfig.value.json
 ```
 
 Reproducing an old report requires its original frozen inputs, not a fresh API
