@@ -1,0 +1,616 @@
+{
+  "modelId": "odds-comments-expert-2026-10-31",
+  "historicalRaces": 222,
+  "sourceVersionPublicationVerified": false,
+  "reusedResearchDates": true,
+  "prices": "historical closing win odds",
+  "summaries": {
+    "V44": {
+      "name": "V44",
+      "races": 222,
+      "wins": 83,
+      "winRate": 0.3738738738738739,
+      "winnerMRR": 0.5779531154531152,
+      "winnerTop3Rate": 0.7477477477477478,
+      "winnerTop5Rate": 0.8513513513513513,
+      "top3Rate": 0.6171171171171171,
+      "logLoss": 1.788540282309704,
+      "brier": 0.7684134709944499
+    },
+    "ODDS": {
+      "name": "ODDS",
+      "races": 222,
+      "wins": 86,
+      "winRate": 0.38738738738738737,
+      "winnerMRR": 0.5868730743730743,
+      "winnerTop3Rate": 0.7342342342342343,
+      "winnerTop5Rate": 0.8423423423423423,
+      "top3Rate": 0.6351351351351351,
+      "logLoss": 1.7667629506769706,
+      "brier": 0.7489941987999374
+    },
+    "V44_coverage": {
+      "name": "V44_coverage",
+      "races": 222,
+      "wins": 83,
+      "winRate": 0.3738738738738739,
+      "winnerMRR": 0.5779531154531152,
+      "winnerTop3Rate": 0.7477477477477478,
+      "winnerTop5Rate": 0.8513513513513513,
+      "top3Rate": 0.6171171171171171,
+      "logLoss": 1.788540282309704,
+      "brier": 0.7684134709944499
+    },
+    "V44_rank": {
+      "name": "V44_rank",
+      "races": 222,
+      "wins": 83,
+      "winRate": 0.3738738738738739,
+      "winnerMRR": 0.5779531154531152,
+      "winnerTop3Rate": 0.7477477477477478,
+      "winnerTop5Rate": 0.8513513513513513,
+      "top3Rate": 0.6171171171171171,
+      "logLoss": 1.788540282309704,
+      "brier": 0.7684134709944499
+    },
+    "V44_text": {
+      "name": "V44_text",
+      "races": 222,
+      "wins": 83,
+      "winRate": 0.3738738738738739,
+      "winnerMRR": 0.5780369655369653,
+      "winnerTop3Rate": 0.7432432432432432,
+      "winnerTop5Rate": 0.8513513513513513,
+      "top3Rate": 0.6126126126126126,
+      "logLoss": 1.7908098092197082,
+      "brier": 0.7687177381707925
+    },
+    "V44_rank_text": {
+      "name": "V44_rank_text",
+      "races": 222,
+      "wins": 83,
+      "winRate": 0.3738738738738739,
+      "winnerMRR": 0.5759332384332382,
+      "winnerTop3Rate": 0.7387387387387387,
+      "winnerTop5Rate": 0.8468468468468469,
+      "top3Rate": 0.6081081081081081,
+      "logLoss": 1.7930450011446963,
+      "brier": 0.7687024556562121
+    },
+    "ODDS_coverage": {
+      "name": "ODDS_coverage",
+      "races": 222,
+      "wins": 86,
+      "winRate": 0.38738738738738737,
+      "winnerMRR": 0.5868730743730743,
+      "winnerTop3Rate": 0.7342342342342343,
+      "winnerTop5Rate": 0.8423423423423423,
+      "top3Rate": 0.6351351351351351,
+      "logLoss": 1.7667629506769706,
+      "brier": 0.7489941987999374
+    },
+    "ODDS_rank": {
+      "name": "ODDS_rank",
+      "races": 222,
+      "wins": 86,
+      "winRate": 0.38738738738738737,
+      "winnerMRR": 0.586075686075686,
+      "winnerTop3Rate": 0.7207207207207207,
+      "winnerTop5Rate": 0.8333333333333334,
+      "top3Rate": 0.6396396396396397,
+      "logLoss": 1.762382247927143,
+      "brier": 0.7478277157783092
+    },
+    "ODDS_text": {
+      "name": "ODDS_text",
+      "races": 222,
+      "wins": 89,
+      "winRate": 0.4009009009009009,
+      "winnerMRR": 0.5912038662038662,
+      "winnerTop3Rate": 0.7252252252252253,
+      "winnerTop5Rate": 0.8333333333333334,
+      "top3Rate": 0.6351351351351351,
+      "logLoss": 1.766211521737344,
+      "brier": 0.7496275305089741
+    },
+    "ODDS_rank_text": {
+      "name": "ODDS_rank_text",
+      "races": 222,
+      "wins": 90,
+      "winRate": 0.40540540540540543,
+      "winnerMRR": 0.5888981513981514,
+      "winnerTop3Rate": 0.7207207207207207,
+      "winnerTop5Rate": 0.8333333333333334,
+      "top3Rate": 0.6396396396396397,
+      "logLoss": 1.7651676644235605,
+      "brier": 0.749217942398786
+    }
+  },
+  "default": {
+    "name": "DEFAULT",
+    "wins": 85,
+    "races": 222,
+    "winRate": 0.38288288288288286,
+    "winnerMRR": 0.5812454187454184,
+    "winnerTop3Rate": 0.7387387387387387,
+    "winnerTop5Rate": 0.8558558558558559,
+    "top3Rate": 0.6306306306306306
+  },
+  "comparisons": {
+    "V44_coverage_vs_V44": {
+      "dates": 28,
+      "samples": 5000,
+      "winRateDifference": 0.0,
+      "winRate95CI": [
+        0.0,
+        0.0
+      ],
+      "logLossDifference": 0.0,
+      "logLoss95CI": [
+        0.0,
+        0.0
+      ],
+      "changedPicks": 0,
+      "candidateOnlyWins": 0,
+      "baselineOnlyWins": 0
+    },
+    "V44_coverage_vs_ODDS": {
+      "dates": 28,
+      "samples": 5000,
+      "winRateDifference": -0.013513513513513514,
+      "winRate95CI": [
+        -0.05855855855855856,
+        0.03636363636363636
+      ],
+      "logLossDifference": 0.02177733163273293,
+      "logLoss95CI": [
+        -0.011384375903526332,
+        0.05351171376240603
+      ],
+      "changedPicks": 50,
+      "candidateOnlyWins": 9,
+      "baselineOnlyWins": 12
+    },
+    "V44_rank_vs_V44": {
+      "dates": 28,
+      "samples": 5000,
+      "winRateDifference": 0.0,
+      "winRate95CI": [
+        0.0,
+        0.0
+      ],
+      "logLossDifference": 0.0,
+      "logLoss95CI": [
+        0.0,
+        0.0
+      ],
+      "changedPicks": 0,
+      "candidateOnlyWins": 0,
+      "baselineOnlyWins": 0
+    },
+    "V44_rank_vs_ODDS": {
+      "dates": 28,
+      "samples": 5000,
+      "winRateDifference": -0.013513513513513514,
+      "winRate95CI": [
+        -0.05855855855855856,
+        0.03636363636363636
+      ],
+      "logLossDifference": 0.02177733163273293,
+      "logLoss95CI": [
+        -0.011384375903526332,
+        0.05351171376240603
+      ],
+      "changedPicks": 50,
+      "candidateOnlyWins": 9,
+      "baselineOnlyWins": 12
+    },
+    "V44_text_vs_V44": {
+      "dates": 28,
+      "samples": 5000,
+      "winRateDifference": 0.0,
+      "winRate95CI": [
+        -0.03153153153153153,
+        0.02727272727272727
+      ],
+      "logLossDifference": 0.0022695269100054287,
+      "logLoss95CI": [
+        -0.014414475216721833,
+        0.01823318238751618
+      ],
+      "changedPicks": 22,
+      "candidateOnlyWins": 5,
+      "baselineOnlyWins": 5
+    },
+    "V44_text_vs_ODDS": {
+      "dates": 28,
+      "samples": 5000,
+      "winRateDifference": -0.013513513513513514,
+      "winRate95CI": [
+        -0.05,
+        0.02727272727272727
+      ],
+      "logLossDifference": 0.02404685854273836,
+      "logLoss95CI": [
+        -0.00610271108609028,
+        0.05239193577853252
+      ],
+      "changedPicks": 47,
+      "candidateOnlyWins": 7,
+      "baselineOnlyWins": 10
+    },
+    "V44_rank_text_vs_V44": {
+      "dates": 28,
+      "samples": 5000,
+      "winRateDifference": 0.0,
+      "winRate95CI": [
+        -0.03571428571428571,
+        0.03153153153153153
+      ],
+      "logLossDifference": 0.004504718834993555,
+      "logLoss95CI": [
+        -0.013594222398088681,
+        0.02189082206904945
+      ],
+      "changedPicks": 24,
+      "candidateOnlyWins": 6,
+      "baselineOnlyWins": 6
+    },
+    "V44_rank_text_vs_ODDS": {
+      "dates": 28,
+      "samples": 5000,
+      "winRateDifference": -0.013513513513513514,
+      "winRate95CI": [
+        -0.05357142857142857,
+        0.03153153153153153
+      ],
+      "logLossDifference": 0.02628205046772648,
+      "logLoss95CI": [
+        -0.004291860871239583,
+        0.05554339465748677
+      ],
+      "changedPicks": 49,
+      "candidateOnlyWins": 7,
+      "baselineOnlyWins": 10
+    },
+    "ODDS_coverage_vs_V44": {
+      "dates": 28,
+      "samples": 5000,
+      "winRateDifference": 0.013513513513513514,
+      "winRate95CI": [
+        -0.03636363636363636,
+        0.05855855855855856
+      ],
+      "logLossDifference": -0.02177733163273293,
+      "logLoss95CI": [
+        -0.05351171376240606,
+        0.011384375903526324
+      ],
+      "changedPicks": 50,
+      "candidateOnlyWins": 12,
+      "baselineOnlyWins": 9
+    },
+    "ODDS_coverage_vs_ODDS": {
+      "dates": 28,
+      "samples": 5000,
+      "winRateDifference": 0.0,
+      "winRate95CI": [
+        0.0,
+        0.0
+      ],
+      "logLossDifference": 0.0,
+      "logLoss95CI": [
+        0.0,
+        0.0
+      ],
+      "changedPicks": 0,
+      "candidateOnlyWins": 0,
+      "baselineOnlyWins": 0
+    },
+    "ODDS_rank_vs_V44": {
+      "dates": 28,
+      "samples": 5000,
+      "winRateDifference": 0.013513513513513514,
+      "winRate95CI": [
+        -0.03211752463472647,
+        0.05909090909090909
+      ],
+      "logLossDifference": -0.026158034382561313,
+      "logLoss95CI": [
+        -0.06075175737482769,
+        0.010791027525645367
+      ],
+      "changedPicks": 51,
+      "candidateOnlyWins": 14,
+      "baselineOnlyWins": 11
+    },
+    "ODDS_rank_vs_ODDS": {
+      "dates": 28,
+      "samples": 5000,
+      "winRateDifference": 0.0,
+      "winRate95CI": [
+        -0.02252252252252252,
+        0.02252252252252252
+      ],
+      "logLossDifference": -0.0043807027498283845,
+      "logLoss95CI": [
+        -0.01738849558499257,
+        0.008613855311720082
+      ],
+      "changedPicks": 14,
+      "candidateOnlyWins": 3,
+      "baselineOnlyWins": 3
+    },
+    "ODDS_text_vs_V44": {
+      "dates": 28,
+      "samples": 5000,
+      "winRateDifference": 0.02702702702702703,
+      "winRate95CI": [
+        -0.018782334779706242,
+        0.07589285714285714
+      ],
+      "logLossDifference": -0.022328760572360207,
+      "logLoss95CI": [
+        -0.06354364606259863,
+        0.020166804450138055
+      ],
+      "changedPicks": 54,
+      "candidateOnlyWins": 15,
+      "baselineOnlyWins": 9
+    },
+    "ODDS_text_vs_ODDS": {
+      "dates": 28,
+      "samples": 5000,
+      "winRateDifference": 0.013513513513513514,
+      "winRate95CI": [
+        -0.013392857142857142,
+        0.04017857142857143
+      ],
+      "logLossDifference": -0.0005514289396272796,
+      "logLoss95CI": [
+        -0.015799666601111446,
+        0.014113689340876173
+      ],
+      "changedPicks": 17,
+      "candidateOnlyWins": 6,
+      "baselineOnlyWins": 3
+    },
+    "ODDS_rank_text_vs_V44": {
+      "dates": 28,
+      "samples": 5000,
+      "winRateDifference": 0.03153153153153153,
+      "winRate95CI": [
+        -0.022727272727272728,
+        0.08482142857142858
+      ],
+      "logLossDifference": -0.023372617886143542,
+      "logLoss95CI": [
+        -0.06478257077147882,
+        0.020858232777681892
+      ],
+      "changedPicks": 58,
+      "candidateOnlyWins": 18,
+      "baselineOnlyWins": 11
+    },
+    "ODDS_rank_text_vs_ODDS": {
+      "dates": 28,
+      "samples": 5000,
+      "winRateDifference": 0.018018018018018018,
+      "winRate95CI": [
+        -0.0045045045045045045,
+        0.044642857142857144
+      ],
+      "logLossDifference": -0.0015952862534106113,
+      "logLoss95CI": [
+        -0.018672166998310855,
+        0.01578238045928749
+      ],
+      "changedPicks": 16,
+      "candidateOnlyWins": 6,
+      "baselineOnlyWins": 2
+    },
+    "V44_rank_text_vs_rank": {
+      "dates": 28,
+      "samples": 5000,
+      "winRateDifference": 0.0,
+      "winRate95CI": [
+        -0.03571428571428571,
+        0.03153153153153153
+      ],
+      "logLossDifference": 0.004504718834993555,
+      "logLoss95CI": [
+        -0.013594222398088681,
+        0.02189082206904945
+      ],
+      "changedPicks": 24,
+      "candidateOnlyWins": 6,
+      "baselineOnlyWins": 6
+    },
+    "V44_rank_text_vs_text": {
+      "dates": 28,
+      "samples": 5000,
+      "winRateDifference": 0.0,
+      "winRate95CI": [
+        -0.013513513513513514,
+        0.013392857142857142
+      ],
+      "logLossDifference": 0.002235191924988127,
+      "logLoss95CI": [
+        -0.0025255527204693764,
+        0.007591845479104613
+      ],
+      "changedPicks": 5,
+      "candidateOnlyWins": 1,
+      "baselineOnlyWins": 1
+    },
+    "V44_rank_text_vs_coverage": {
+      "dates": 28,
+      "samples": 5000,
+      "winRateDifference": 0.0,
+      "winRate95CI": [
+        -0.03571428571428571,
+        0.03153153153153153
+      ],
+      "logLossDifference": 0.004504718834993555,
+      "logLoss95CI": [
+        -0.013594222398088681,
+        0.02189082206904945
+      ],
+      "changedPicks": 24,
+      "candidateOnlyWins": 6,
+      "baselineOnlyWins": 6
+    },
+    "ODDS_rank_text_vs_rank": {
+      "dates": 28,
+      "samples": 5000,
+      "winRateDifference": 0.018018018018018018,
+      "winRate95CI": [
+        -0.0045045045045045045,
+        0.04128440366972477
+      ],
+      "logLossDifference": 0.0027854164964177734,
+      "logLoss95CI": [
+        -0.011586402373079735,
+        0.016126519662413304
+      ],
+      "changedPicks": 14,
+      "candidateOnlyWins": 6,
+      "baselineOnlyWins": 2
+    },
+    "ODDS_rank_text_vs_text": {
+      "dates": 28,
+      "samples": 5000,
+      "winRateDifference": 0.0045045045045045045,
+      "winRate95CI": [
+        -0.013513513513513514,
+        0.022727272727272728
+      ],
+      "logLossDifference": -0.0010438573137833303,
+      "logLoss95CI": [
+        -0.011633924311873938,
+        0.009629210552644466
+      ],
+      "changedPicks": 9,
+      "candidateOnlyWins": 3,
+      "baselineOnlyWins": 2
+    },
+    "ODDS_rank_text_vs_coverage": {
+      "dates": 28,
+      "samples": 5000,
+      "winRateDifference": 0.018018018018018018,
+      "winRate95CI": [
+        -0.0045045045045045045,
+        0.044642857142857144
+      ],
+      "logLossDifference": -0.0015952862534106113,
+      "logLoss95CI": [
+        -0.018672166998310855,
+        0.01578238045928749
+      ],
+      "changedPicks": 16,
+      "candidateOnlyWins": 6,
+      "baselineOnlyWins": 2
+    }
+  },
+  "rankingSummaries": {
+    "V44": {
+      "races": 222,
+      "runners": 2569,
+      "knownFinishers": 1684,
+      "knownPairs": 5629,
+      "rankMAE": 2.728622327790974,
+      "knownPairAccuracy": 0.6766743648960739,
+      "winnerMeanRank": 2.918918918918919,
+      "wins": 83,
+      "winnerMRR": 0.5779531154531152,
+      "winnerTop3Rate": 0.7477477477477478,
+      "winnerTop5Rate": 0.8513513513513513
+    },
+    "ODDS": {
+      "races": 222,
+      "runners": 2569,
+      "knownFinishers": 1684,
+      "knownPairs": 5629,
+      "rankMAE": 2.7066508313539193,
+      "knownPairAccuracy": 0.6729436844910286,
+      "winnerMeanRank": 2.9324324324324325,
+      "wins": 86,
+      "winnerMRR": 0.5868730743730743,
+      "winnerTop3Rate": 0.7342342342342343,
+      "winnerTop5Rate": 0.8423423423423423
+    },
+    "ODDS_rank": {
+      "races": 222,
+      "runners": 2569,
+      "knownFinishers": 1684,
+      "knownPairs": 5629,
+      "rankMAE": 2.709619952494062,
+      "knownPairAccuracy": 0.6736542902824658,
+      "winnerMeanRank": 2.9504504504504503,
+      "wins": 86,
+      "winnerMRR": 0.586075686075686,
+      "winnerTop3Rate": 0.7207207207207207,
+      "winnerTop5Rate": 0.8333333333333334
+    },
+    "ODDS_text": {
+      "races": 222,
+      "runners": 2569,
+      "knownFinishers": 1684,
+      "knownPairs": 5629,
+      "rankMAE": 2.7327790973871733,
+      "knownPairAccuracy": 0.669035352638124,
+      "winnerMeanRank": 2.936936936936937,
+      "wins": 89,
+      "winnerMRR": 0.5912038662038662,
+      "winnerTop3Rate": 0.7252252252252253,
+      "winnerTop5Rate": 0.8333333333333334
+    },
+    "ODDS_rank_text": {
+      "races": 222,
+      "runners": 2569,
+      "knownFinishers": 1684,
+      "knownPairs": 5629,
+      "rankMAE": 2.7256532066508314,
+      "knownPairAccuracy": 0.670811867116717,
+      "winnerMeanRank": 2.9684684684684686,
+      "wins": 90,
+      "winnerMRR": 0.5888981513981514,
+      "winnerTop3Rate": 0.7207207207207207,
+      "winnerTop5Rate": 0.8333333333333334
+    },
+    "DEFAULT": {
+      "races": 222,
+      "runners": 2569,
+      "knownFinishers": 1684,
+      "knownPairs": 5629,
+      "rankMAE": 2.713776722090261,
+      "knownPairAccuracy": 0.6763190620003553,
+      "winnerMeanRank": 2.918918918918919,
+      "wins": 85,
+      "winnerMRR": 0.5812454187454184,
+      "winnerTop3Rate": 0.7387387387387387,
+      "winnerTop5Rate": 0.8558558558558559
+    }
+  },
+  "rankingCoverage": {
+    "races": 222,
+    "runners": 2569,
+    "knownFinishers": 1684,
+    "unclassifiedActuals": 885,
+    "racesWithAllPositivePlacings": 9
+  },
+  "promotion": {
+    "eligible": false,
+    "reasons": [
+      "winner-top3-regression:V44",
+      "winner-top3-regression:DEFAULT"
+    ]
+  },
+  "artifactHashes": {
+    "frozen-model.json": "a4dbff83119848f6f90d837cc0cdd9d0e6bf90be1fb439bf5ddcb5135b875444",
+    "evaluation.json": "8a190e8f35dcd59babfeed9d412569550c4f6205acdf0733a1951b8e07d05489",
+    "evaluation-predictions.json": "0a26cb9303e70c3d35ac54bbc0216642941834fe1a8b6d1359b954bec3544ede",
+    "ranking-diagnostics.json": "bc8a7359b655a24c23151a1cf85e64bf99390ccd87de263e1ecd21ff5cc7fbe1",
+    "verification-complete.json": "85a966d411bde72a84439a0a274f0e40ffe0a5d931dde1b87a0f48ee58c05d69"
+  }
+}

@@ -10,6 +10,8 @@ directories. Git deliberately excludes generated data and reports.
 - `buildKmTimeData.js`: used by `npm run build`; reads `Kmtime/` and generates
   `public/kmTimeRecords.json`. Keep the source data.
 - `predict.ts`: command-line predictions.
+- `predict-comment-model.ts`: the frozen experimental odds + AI comment ratings
+  + expert ordering predictor. See [setup and usage](../docs/comment-winner-model.md).
 - `collect-dataset.ts` and `collect-dataset-cache.ts`: historical source collection.
 - `weight-audit.ts`: exposed as `npm run audit:weights`.
 - `evaluate-models.ts`: exposed as `npm run evaluate:models`.
@@ -22,6 +24,7 @@ directories. Git deliberately excludes generated data and reports.
 | Source spot checks | `spotcheck-dataset.ts`, `analyze-spotcheck.ts` | [Checks](../docs/dataset-spotcheck-2026-09-15.md) |
 | Weight signals | `prepare-weight-signals.ts`, `analyze-weight-signals.py` | [Signals](../docs/weight-signals-2026-09-15.md) |
 | Joint calibration / V44 | `prepare-joint-calibration.ts`, `fit-joint-calibration.ts`, `evaluate-joint-calibration.ts` | [Calibration](../docs/joint-calibration-2026-09-15.md), [preset](../docs/v44-joint-2026-09-15.md) |
+| Frozen comment predictor | `rate-race-comments.ts`, `predict-comment-model.ts`, `verify-comment-model.ts` | [222-race research result and limits](../docs/comment-signal-2026-10-31.md) |
 | Coupon audit | `fetch-coupon-source.ts`, `evaluate-coupons.ts`, `analyze-coupons.py` | [Audit](../docs/coupon-audit-2026-09-15.md) |
 | Prefix optimizer | `compare-coupon-optimizer.ts` | [Comparison](../docs/coupon-optimizer-2026-09-16.md) |
 | Coupon misses | `diagnose-coupon-misses.py` | [Diagnostics](../docs/coupon-diagnostics-2026-09-16.md) |

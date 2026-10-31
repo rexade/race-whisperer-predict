@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "id": "odds-comments-expert-2026-10-31",
+  "ratingModel": "jev-1.14.0",
+  "ratingVersion": "race-comment-nouls-v2-2026-10-31",
+  "anchor": "normalized_inverse_win_odds",
+  "features": [
+    "has_comment",
+    "has_rank",
+    "expert_log_rank",
+    "expert_A",
+    "expert_C",
+    "trip_excuse",
+    "strong_finish",
+    "weak_effort",
+    "readiness_concern",
+    "class_concern",
+    "tactical_advantage"
+  ],
+  "coefficients": [
+    -0.1793947961856286,
+    -3.6713775884851966e-17,
+    0.125734819093212,
+    -0.056860823129653654,
+    -0.0448799234853078,
+    0.029426470892428058,
+    0.170690238842602,
+    -0.33346303418489115,
+    0.18367106974910613,
+    0.005307868963438066,
+    0.29793762383276684
+  ],
+  "trainingThrough": "2026-06-27",
+  "frozenAt": "2026-10-31T10:40:36.933719+00:00",
+  "selectionRole": "prespecified secondary model",
+  "validation": {
+    "name": "ODDS_rank_text",
+    "races": 183,
+    "wins": 68,
+    "winRate": 0.37158469945355194,
+    "winnerMRR": 0.5662917228490998,
+    "winnerTop3Rate": 0.6775956284153005,
+    "winnerTop5Rate": 0.8415300546448088,
+    "top3Rate": 0.6174863387978142,
+    "logLoss": 1.79285660545857,
+    "brier": 0.7596037138606894
+  },
+  "researchSourceHash": "a4dbff83119848f6f90d837cc0cdd9d0e6bf90be1fb439bf5ddcb5135b875444"
+}
