@@ -61,6 +61,16 @@ export function isOutlierTime(time: KmTime): { isOutlier: boolean; reason?: stri
   return { isOutlier: false };
 }
 
+/** Hard bounds for a single trotting kilometre. Keep unusually fast but
+ * plausible times (60–67 s) eligible for the existing outlier warning. */
+export function usableKmTime(time: KmTime | null | undefined): time is KmTime {
+  if (!time || !Number.isInteger(time.minutes) || !Number.isInteger(time.seconds)
+    || time.seconds < 0 || time.seconds >= 60 || !Number.isInteger(time.tenths)
+    || time.tenths < 0 || time.tenths >= 10) return false;
+  const seconds = kmTimeToSeconds(time);
+  return seconds >= 60 && seconds <= 125;
+}
+
 /**
  * Compare two KmTimes for sorting (stable comparison)
  */

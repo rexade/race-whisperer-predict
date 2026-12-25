@@ -15,6 +15,18 @@ const baseRace = (overrides: Partial<ATGHistoricalRace> = {}): ATGHistoricalRace
   ...overrides,
 });
 
+it('keeps corrupted kilometre times out of both the recent average and the record', async () => {
+  const data = await processHorseKmTimes(7, 'History', [
+    baseRace({ raceId: 'foreign', kmTime: { minutes: 11, seconds: 31, tenths: 0 } }),
+    baseRace({ raceId: 'zero', kmTime: { minutes: 0, seconds: 0, tenths: 0 } }),
+    baseRace({ raceId: 'bad', kmTime: { minutes: 1, seconds: NaN, tenths: 0 } }),
+    baseRace(),
+  ]);
+  expect(data.validTimesCount).toBe(1);
+  expect(data.rawBestTime).toEqual(baseRace().kmTime);
+  expect(data.bestRecordTime).toEqual(baseRace().kmTime);
+});
+
 describe('processHorseKmTimes — gallopCount and disqualificationCount', () => {
   it('gallopCount is 0 when no races galloped', async () => {
     const races = [

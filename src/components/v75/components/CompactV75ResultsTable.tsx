@@ -3,7 +3,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { V75RaceResult } from '../hooks/useV75Analysis';
 import CompactHorseRow from './CompactHorseRow';
-import { sortByPrediction, winnerMargin as calcWinnerMargin, valuePickKeys, rankingScoreSeconds, predictedSeconds } from '../utils/raceRanking';
+import { sortByPrediction, winnerMargin as calcWinnerMargin, valuePickKeys, rankingScoreSeconds } from '../utils/raceRanking';
 import { horseResultKey } from '../utils/horseResultIdentity';
 import { VALUE_HIGHLIGHT, type CouponLegEstimate } from '../utils/couponPlan';
 
@@ -30,7 +30,7 @@ const coverLabel = (n: number) => (n === 1 ? '1 häst i kupongen' : `${n} hästa
 
 const CompactV75ResultsTable: React.FC<CompactV75ResultsTableProps> = ({ race, legNumber, cover, leg }) => {
   const sortedHorses = sortByPrediction(race.horses);
-  const horsesWithoutTimes = race.horses.filter(horse => !Number.isFinite(predictedSeconds(horse)));
+  const horsesWithoutTimes = race.horses.filter(horse => !Number.isFinite(rankingScoreSeconds(horse)));
 
   // Calculate data quality
   const totalHorses = race.horses.length;
@@ -38,7 +38,8 @@ const CompactV75ResultsTable: React.FC<CompactV75ResultsTableProps> = ({ race, l
   const qualityPercentage = totalHorses > 0 ? Math.round((analyzedHorses / totalHorses) * 100) : 0;
 
   // Winner margin (confidence signal) + market-vs-model value picks
-  const winnerMargin = calcWinnerMargin(sortedHorses);
+  const ranksByChance = Number.isFinite(sortedHorses[0]?.modernNormalizedResult?.rankingScore);
+  const winnerMargin = ranksByChance ? undefined : calcWinnerMargin(sortedHorses);
   const valuePicks = valuePickKeys(sortedHorses);
   const estimates = new Map(leg?.horses.map(h => [h.startNumber, h]));
 
@@ -70,6 +71,7 @@ const CompactV75ResultsTable: React.FC<CompactV75ResultsTableProps> = ({ race, l
                 {coverLabel(cover)}
               </span>
             )}
+            {ranksByChance && <span className="text-muted-foreground">Rankad efter vinstchans</span>}
             {winnerMargin !== undefined && (
               <span className="text-muted-foreground">
                 marginal +{winnerMargin.toFixed(1).replace('.', ',')}s

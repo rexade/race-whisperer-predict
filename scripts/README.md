@@ -24,6 +24,7 @@ directories. Git deliberately excludes generated data and reports.
 | Source spot checks | `spotcheck-dataset.ts`, `analyze-spotcheck.ts` | [Checks](../docs/dataset-spotcheck-2026-09-15.md) |
 | Weight signals | `prepare-weight-signals.ts`, `analyze-weight-signals.py` | [Signals](../docs/weight-signals-2026-09-15.md) |
 | Joint calibration / V44 | `prepare-joint-calibration.ts`, `fit-joint-calibration.ts`, `evaluate-joint-calibration.ts` | [Calibration](../docs/joint-calibration-2026-09-15.md), [preset](../docs/v44-joint-2026-09-15.md) |
+| Field model | `field-model.ts`, `field-model.py` | [Evidence and limits](../docs/field-model-2026-12-25.md) |
 | Frozen comment predictor | `rate-race-comments.ts`, `predict-comment-model.ts`, `verify-comment-model.ts` | [222-race research result and limits](../docs/comment-signal-2026-10-31.md) |
 | Coupon audit | `fetch-coupon-source.ts`, `evaluate-coupons.ts`, `analyze-coupons.py` | [Audit](../docs/coupon-audit-2026-09-15.md) |
 | Prefix optimizer | `compare-coupon-optimizer.ts` | [Comparison](../docs/coupon-optimizer-2026-09-16.md) |

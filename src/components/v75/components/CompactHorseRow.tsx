@@ -264,7 +264,7 @@ const CompactHorseRow: React.FC<CompactHorseRowProps> = ({ horse, rank, fieldSec
           </div>
         </div>
 
-        {/* Times — the predicted km-time, which is what the ranking is */}
+        {/* The field model estimates km-time separately from win strength. */}
         <div className="flex flex-col gap-1 shrink-0 max-w-[48%]">
           {/* Predicted Time */}
           <div className="text-center">

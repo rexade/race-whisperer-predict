@@ -1,8 +1,9 @@
 /**
  * Shared ranking helpers for the results views (race table, kupong, race strip).
  *
- * All views rank horses the same way — by predicted normalized km-time — and
- * derive betting guidance from the time margins between ranks:
+ * Views and coupons share the same ranking score. For the field model this
+ * represents relative win strength, separate from the displayed km-time.
+ * The legacy thresholds on this scale are:
  *   margin ≥ 0.8 s  → spik candidate (single)
  *   margin ≥ 0.3 s  → clear favorite
  *   otherwise       → open leg, spread
@@ -10,6 +11,7 @@
 
 import type { V75HorseResult } from '../types/raceResultTypes';
 import { horseResultKey } from './horseResultIdentity';
+import { FIELD_MODEL_ID } from '@/services/modernKm/fieldModel';
 
 export const UNCERTAINTY_PENALTY_SECONDS = 0.2;
 
@@ -25,6 +27,10 @@ export const predictedSeconds = (h: V75HorseResult): number => {
 /** The score used everywhere a predicted order is presented or persisted. */
 export const rankingScoreSeconds = (horse: V75HorseResult): number => {
   const seconds = predictedSeconds(horse);
+  if (horse.modernNormalizedResult?.modelId === FIELD_MODEL_ID) {
+    const score = horse.modernNormalizedResult.rankingScore;
+    return Number.isFinite(seconds) && Number.isFinite(score) ? score : Number.POSITIVE_INFINITY;
+  }
   return Number.isFinite(seconds)
     ? seconds + (horse.uncertain ? UNCERTAINTY_PENALTY_SECONDS : 0)
     : Number.POSITIVE_INFINITY;
@@ -48,14 +54,14 @@ export function compareByRanking(a: V75HorseResult, b: V75HorseResult): number {
   return horseResultKey(a).localeCompare(horseResultKey(b));
 }
 
-/** Horses with a prediction, fastest first — the canonical display order. */
+/** Horses with a prediction, in canonical display order. */
 export function sortByPrediction(horses: V75HorseResult[]): V75HorseResult[] {
   return horses
-    .filter(h => Number.isFinite(predictedSeconds(h)))
+    .filter(h => Number.isFinite(rankingScoreSeconds(h)))
     .sort(compareByRanking);
 }
 
-/** Predicted-time gap from rank 1 to rank 2 (seconds); undefined for <2 horses. */
+/** Score gap between the first two choices, undefined for fewer than two. */
 export function winnerMargin(sorted: V75HorseResult[]): number | undefined {
   return sorted.length >= 2
     ? rankingScoreSeconds(sorted[1]) - rankingScoreSeconds(sorted[0])

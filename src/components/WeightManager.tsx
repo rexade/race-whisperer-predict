@@ -464,7 +464,12 @@ const WeightManager: React.FC<WeightManagerProps> = ({
         </div>
       </div>
       <div>
-        {weightCategories.map(category => (
+        {weights.fieldModel === 1 ? (
+          <p className="text-sm text-muted-foreground">
+            Modellen rangordnar efter vinstchans och beräknar kilometertiden separat.
+            Koefficienterna är fasta. Välj en annan modell för att justera vikterna.
+          </p>
+        ) : weightCategories.map(category => (
           <Collapsible key={category.id} open={!!expandedCategories[category.id]} onOpenChange={() => toggleCategory(category.id)} className="border-b border-border">
             <CollapsibleTrigger className="flex min-h-14 w-full items-center justify-between gap-4 py-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
               <span className="min-w-0 text-sm font-medium">{category.title}</span>

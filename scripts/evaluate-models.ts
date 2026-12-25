@@ -19,6 +19,7 @@ import { WEIGHT_PRESETS } from '../src/services/modernKm/presetWeights';
 import { horseKeyFromRaceHorse } from '../src/services/horseIdentity';
 import { sortByPrediction } from '../src/components/v75/utils/raceRanking';
 import { V44_WEIGHTS } from '../src/services/modernKm/v44Model';
+import { FIELD_TRAINING_THROUGH } from '../src/services/modernKm/fieldModel';
 import { MINIMUM_WIN_RATE, promotionCandidate, promotionDecision, type PromotionContext } from './model-promotion';
 
 interface ModelCandidate {
@@ -275,7 +276,8 @@ export async function main(args = process.argv.slice(2)) {
   const sourceHashes = evaluationSourceHashes(inputs);
   const dataset = loadEvaluationDataset(inputs);
   const range = dateRange(dataset);
-  const candidates = uniqueModels();
+  const candidates = uniqueModels().filter(candidate => candidate.weights.fieldModel !== 1
+    || dataset.every(day => day.date > FIELD_TRAINING_THROUGH));
   const v44 = candidates.find(candidate => candidate.weights === V44_WEIGHTS);
   if (!v44) throw new Error('Missing protected V44 reference');
   const context: PromotionContext = {

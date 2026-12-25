@@ -1,4 +1,5 @@
 import { V44_MODEL_ID } from '../modernKm/modelIdentity';
+import { FIELD_MODEL_ID, FIELD_SCORE_SCALE } from '../modernKm/fieldModel';
 import type { V75RaceResult } from '@/components/v75/types/raceResultTypes';
 import type { GameType } from '@/config/game';
 
@@ -18,6 +19,11 @@ export function couponCalibration(races: V75RaceResult[], gameType: GameType) {
   const eligible = gameType === 'V85' && races.length > 0 && races.every(race =>
     typeof race.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(race.date) && race.date > profile.trainingThrough
     && race.horses.length > 0 && race.horses.every(h => h.modernNormalizedResult?.modelId === profile.modelId));
+  if (races.length && races.every(race => race.horses.length && race.horses.every(h =>
+    h.modernNormalizedResult?.modelId === FIELD_MODEL_ID && !h.modernNormalizedResult.isEstimated
+    && Number.isFinite(h.modernNormalizedResult.rankingScore)))) {
+    return { id: FIELD_MODEL_ID, temperature: FIELD_SCORE_SCALE };
+  }
   return eligible ? { id: profile.id, temperature: profile.temperature }
     : { id: 'legacy', temperature: LEGACY_COUPON_TEMPERATURE };
 }

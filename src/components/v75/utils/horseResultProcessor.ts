@@ -9,7 +9,8 @@ import { applyHorseNormalization } from './horseNormalizationProcessor';
 import { buildHorseResult, storeRaceAnalysisData } from './horseResultBuilder';
 import { log } from '@/lib/logger';
 import { horseKeyFromRaceHorse, horseKeyFromRawTime } from '@/services/horseIdentity';
-import { isZeroTime } from '@/services/utils/kmTimeUtils';
+import { usableKmTime } from '@/services/utils/robustTimeConversion';
+import { fieldContext } from '@/services/modernKm/fieldModel';
 
 export const processHorseResults = async (
   race: V75RaceData,
@@ -27,16 +28,22 @@ export const processHorseResults = async (
   log.debug(`  - Total horses to process: ${race.horses.length}`);
   log.debug(`  - Raw KM times available: ${rawKmTimes.length}`);
 
-  for (const horse of activeRace.horses) {
+  const inputs = activeRace.horses.map(horse => {
     const horseKey = horseKeyFromRaceHorse(race.raceId, horse);
     const rawTimeData = rawKmTimes.find(rt => horseKeyFromRawTime(rt) === horseKey);
     // Use un-penalized best time for normalization so final = raw + totalAdjustment (e.g. 1:11.5 + 0.04 = 1:11.54).
     // Confidence penalty is for transparency only; we do not feed penalized time into normalization.
     const selectedRawKmTime = rawTimeData?.rawBestTime ?? rawTimeData?.bestTime;
-    const rawKmTime = selectedRawKmTime && !isZeroTime(selectedRawKmTime)
-      ? selectedRawKmTime
-      : undefined;
+    const rawKmTime = usableKmTime(selectedRawKmTime) ? selectedRawKmTime : undefined;
+    return { horse, rawTimeData, rawKmTime };
+  });
+  const context = weights.fieldModel === 1 ? fieldContext(inputs.map(({ horse, rawTimeData, rawKmTime }) => ({
+    rawKmTime: rawTimeData?.usedInvalidTimeFallback ? undefined : rawKmTime,
+    liveOdds: horse.liveOdds,
+    betDistribution: horse.betDistribution,
+  })), race.date) : undefined;
 
+  for (const { horse, rawTimeData, rawKmTime } of inputs) {
     // Extract and validate horse data
     const extractedData = extractAndValidateHorseData(horse);
 
@@ -51,7 +58,8 @@ export const processHorseResults = async (
       extractedData,
       weights,
       postPositionCurves,
-      rawTimeData // Pass raw time data for form calculation
+      rawTimeData,
+      context
     );
 
     log.debug(`  - Generated normalized result: ${!!modernNormalizedResult}`);

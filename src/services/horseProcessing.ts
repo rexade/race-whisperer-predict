@@ -4,7 +4,7 @@ import { convertToKmTime } from './utils/timeConversion';
 import { normalizeKmTimeSimplified } from './utils/kmTimeNormalization';
 import { DataValidator } from './debugging/dataValidator';
 import { getSourceConfidenceMultiplier, getStatisticsBreakdown, isAggregateRecordSource } from './utils/recordsFallback';
-import { toSeconds, secondsToKmParts, isOutlierTime, createRecordKey } from './utils/robustTimeConversion';
+import { toSeconds, secondsToKmParts, isOutlierTime, createRecordKey, usableKmTime } from './utils/robustTimeConversion';
 import { log } from '@/lib/logger';
 
 // Updated interface to match ATG API structure
@@ -123,7 +123,11 @@ export const processHorseKmTimes = async (
     }
 
     try {
-      const originalKmTime = convertToKmTime(race.kmTime);
+      const originalKmTime = convertToKmTime({ ...race.kmTime, tenths: race.kmTime.tenths ?? 0 });
+      if (!usableKmTime(originalKmTime)) {
+        dropReasons.invalidShape++;
+        continue;
+      }
 
       // Apply simplified normalization keeping KM time format
       const normalizedKmTime = normalizeKmTimeSimplified(
@@ -134,7 +138,11 @@ export const processHorseKmTimes = async (
 
       log.debug(`[horseProcessing] ${race.date}: ${originalKmTime.minutes}:${originalKmTime.seconds.toString().padStart(2, '0')}.${originalKmTime.tenths} → ${normalizedKmTime.minutes}:${normalizedKmTime.seconds.toString().padStart(2, '0')}.${normalizedKmTime.tenths} (${race.distance}m ${race.startMethod}, place ${race.finishOrder})`);
 
-      // Check for outliers (warn but don't drop)
+      if (!usableKmTime(normalizedKmTime)) {
+        dropReasons.invalidShape++;
+        continue;
+      }
+      // Retain plausible outliers for inspection.
       const outlierCheck = isOutlierTime(normalizedKmTime);
       if (outlierCheck.isOutlier) {
         log.warn(`[horseProcessing] outlier time for ${horseName} on ${race.date}: ${normalizedKmTime.minutes}:${normalizedKmTime.seconds}.${normalizedKmTime.tenths} (${outlierCheck.reason})`);

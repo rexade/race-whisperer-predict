@@ -20,6 +20,8 @@ import { V75CacheService } from '@/services/v75CacheService';
 import { saveCalibrationDataset, loadCalibrationDataset, getCalibrationCacheInfo } from './calibrationDatasetCache';
 import { horseKeyFromRaceHorse, horseKeyFromRawTime, makeHorseKey } from '@/services/horseIdentity';
 import { plackettLuceLogLik } from './plackettLuce';
+import { FIELD_MODEL_ID, FIELD_SCORE_SCALE } from '../modernKm/fieldModel';
+import { rankingScoreSeconds } from '@/components/v75/utils/raceRanking';
 import { GAME_TYPE, GameType } from '@/config/game';
 import { fromCachedRawTime } from '@/services/v75Cache/rawTimeCacheMapper';
 
@@ -539,17 +541,19 @@ export async function evaluateWeights(
           }
         }
 
-        // Plackett–Luce likelihood of the finish order from predicted times
+        // The field model estimates the order separately from elapsed time.
+        const fieldModel = realHorses.every(h => h.modernNormalizedResult?.modelId === FIELD_MODEL_ID);
         const plEntries: Array<{ position: number; predSeconds: number }> = [];
         for (const horse of realHorses) {
           const actual = race.actualResults.get(horseKey(horse));
           const t = horse.modernNormalizedResult?.modernNormalizedTime;
           if (actual === undefined || !t) continue;
-          plEntries.push({ position: actual.position, predSeconds: t.minutes * 60 + t.seconds + t.tenths * 0.1 });
+          const predSeconds = fieldModel ? rankingScoreSeconds(horse) : t.minutes * 60 + t.seconds + t.tenths * 0.1;
+          plEntries.push({ position: actual.position, predSeconds });
         }
         if (plEntries.length >= 2) {
           plEntries.sort((a, b) => a.position - b.position);
-          const strengths = plEntries.map(e => -e.predSeconds / PL_TAU_SECONDS);
+          const strengths = plEntries.map(e => -e.predSeconds / (fieldModel ? FIELD_SCORE_SCALE : PL_TAU_SECONDS));
           plLogLikSum += plackettLuceLogLik(strengths, PL_TOP_K);
           plRaceCount++;
         }

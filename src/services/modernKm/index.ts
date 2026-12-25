@@ -1,5 +1,7 @@
 
-import { KmTime, addSecondsToKmTime, cloneKmTime } from '../utils/kmTimeUtils';
+import { KmTime, addSecondsToKmTime, cloneKmTime, kmTimeToSeconds } from '../utils/kmTimeUtils';
+import { usableKmTime } from '../utils/robustTimeConversion';
+import { predictFieldHorse } from './fieldModel';
 import {
   ModernKmNormalizedResult,
   ModernNormalizationFactors,
@@ -106,6 +108,22 @@ export const applyModernKmNormalization = (
 
   // STEP 1: Base time is already at 2140 m auto reference.
   const baseTime = cloneKmTime(rawKmTime);
+
+  if (weights.fieldModel === 1) {
+    if (!factors.fieldContext || !usableKmTime(baseTime)) {
+      return { rawTime: baseTime, modernNormalizedTime: baseTime, adjustments, isEstimated: true };
+    }
+    const prediction = predictFieldHorse(kmTimeToSeconds(baseTime), factors, factors.fieldContext);
+    Object.assign(adjustments, prediction.adjustments);
+    adjustments.total = Object.values(prediction.adjustments).reduce((sum, value) => sum + value, 0);
+    return {
+      rawTime: baseTime,
+      modernNormalizedTime: addSecondsToKmTime(baseTime, adjustments.total),
+      rankingScore: prediction.rankingScore,
+      modelId: predictionModelId(weights, postPositionCurves),
+      adjustments,
+    };
+  }
 
   // STEP 2: Adjust FROM 2140 m reference TO current race distance.
   adjustments.raceDistanceAdjustment =

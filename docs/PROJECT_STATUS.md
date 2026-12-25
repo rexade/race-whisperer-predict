@@ -1,11 +1,15 @@
 # Application and experiment status
 
-Updated 2026-09-26.
+Updated 2026-12-25.
 
 ## Application
 
 - Factory model: V43. Browser-saved settings may select a different model.
 - V44: explicitly selectable experimental joint-calibration preset, not a replacement factory default. See [model identity and evidence](v44-joint-2026-09-15.md).
+- Field model (2026-12-25): explicitly selectable experimental preset that predicts time and win
+  chance separately. 177/401 first-choice winners on later races against 170 for V43 and 165 for V44;
+  the lead over V43 is within uncertainty and prices are closing prices, so V43 stays the default.
+  Impossible raw times are now refused for every model. See [evidence and limits](field-model-2026-12-25.md).
 - Ranking-model replacements must satisfy the [39% acceptance floor](model-acceptance-2026-09-17.md)
   and strictly beat both DEFAULT and V44 on the same complete evaluation races.
   Passing the offline screen alone is not release approval or a future guarantee.

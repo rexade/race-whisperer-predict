@@ -6,6 +6,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import CompactV75ResultsTable from '../CompactV75ResultsTable';
 import type { CouponLegEstimate } from '../../utils/couponPlan';
 import type { V75RaceResult } from '../../types/raceResultTypes';
+import { FIELD_MODEL_ID } from '@/services/modernKm/fieldModel';
 
 const race = {
   raceId: 'r0', raceNumber: 4, analysisComplete: true, track: 'Solvalla', distance: 2140, startMethod: 'auto', name: 'Lopp 4', prize: 1,
@@ -33,7 +34,7 @@ describe('race table with coupon estimates', () => {
     root = createRoot(container);
   });
   afterEach(() => { act(() => root.unmount()); container.remove(); });
-  const render = (props: { cover?: number; leg?: CouponLegEstimate }) => act(() => {
+  const render = (props: { cover?: number; leg?: CouponLegEstimate; race?: V75RaceResult }) => act(() => {
     root.render(<TooltipProvider><CompactV75ResultsTable race={race} legNumber={1} {...props} /></TooltipProvider>);
   });
   const selected = () => [...container.querySelectorAll('[data-coupon-selected="true"]')].map(row => row.getAttribute('aria-label'));
@@ -57,5 +58,22 @@ describe('race table with coupon estimates', () => {
     render({ cover: 2 });
     expect(selected()).toEqual(['1 Häst 1, med i kupongen', '2 Häst 2, med i kupongen']);
     expect(container.querySelector('[data-testid="horse-estimate"]')).toBeNull();
+  });
+
+  it('orders the field model by win chance and hides the time margin', () => {
+    const order = () => [...container.querySelectorAll('[role="button"]')].map(row => row.getAttribute('aria-label')?.match(/Häst \d/)?.[0]);
+    render({});
+    expect(order()).toEqual(['Häst 1', 'Häst 2', 'Häst 3']);
+    expect(container.textContent).toContain('marginal +');
+    expect(container.textContent).not.toContain('Rankad efter vinstchans');
+
+    // The slowest predicted clock has the best chance, as for a back-marker.
+    const horses = race.horses.map((horse, i) => ({
+      ...horse, modernNormalizedResult: { ...horse.modernNormalizedResult, modelId: FIELD_MODEL_ID, rankingScore: 75 - i },
+    }));
+    render({ race: { ...race, horses } as V75RaceResult });
+    expect(order()).toEqual(['Häst 3', 'Häst 2', 'Häst 1']);
+    expect(container.textContent).toContain('Rankad efter vinstchans');
+    expect(container.textContent).not.toContain('marginal +');
   });
 });

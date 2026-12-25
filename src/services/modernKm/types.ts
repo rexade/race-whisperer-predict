@@ -6,6 +6,8 @@ export interface ModernKmNormalizedResult {
   modernNormalizedTime: KmTime;
   /** Scoring identity used to select a matching probability calibration. */
   modelId?: string;
+  /** Full precision order on the coupon score scale, separate from the clock. */
+  rankingScore?: number;
   /** Exact weight-independent inputs used for this prediction.
    * Persisting these keeps interactive reanalysis identical to the initial run. */
   normalizationFactors?: ModernNormalizationFactors;
@@ -35,11 +37,19 @@ export interface ModernKmNormalizedResult {
     oddsLive: number;
     betDistribution: number;
     shoeChange: number;
+    fieldBaseline?: number;
+    season?: number;
+    startMethod?: number;
     total: number;
   };
 }
 
 export interface ModernNormalizationFactors {
+  fieldContext?: {
+    medianSeconds: number;
+    month?: number;
+    market: 'both' | 'odds' | 'shares' | 'none';
+  };
   postPosition: number;
   /** Horse's preferred/historical distance (m) — used for individual distance adjustment. */
   distance: number;
@@ -103,6 +113,8 @@ export interface ModernNormalizationFactors {
 }
 
 export interface NormalizationWeights {
+  /** Opt-in fixed field model. Absent for all historical weight vectors. */
+  fieldModel?: number;
   postPosition: number;
   shoeType: number;
   sulkyType: number;

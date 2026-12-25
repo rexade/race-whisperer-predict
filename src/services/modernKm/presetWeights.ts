@@ -1,6 +1,7 @@
 import { NormalizationWeights } from './types';
 import type { PostPositionCurves } from './index';
 import { V44_WEIGHTS, V44_CURVES } from './v44Model';
+import { FIELD_WEIGHTS } from './fieldModel';
 
 export interface WeightPreset {
   name: string;
@@ -78,6 +79,12 @@ export const WEIGHT_PRESETS: WeightPreset[] = [
         15: 0.875,
       },
     },
+  },
+  {
+    name: 'Fältmodell – tid och vinstchans (Experimental)',
+    description: 'Separata prognoser för kilometertid och vinstchans. Tränad på lopp till och med 25 augusti 2026.',
+    category: 'specialized',
+    weights: FIELD_WEIGHTS,
   },
   {
     name: 'V42 — V41 with refitted oddsLive (2026-08-29)',

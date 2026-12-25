@@ -53,7 +53,8 @@ export const applyHorseNormalization = (
   extractedData: ExtractedHorseData,
   weights: NormalizationWeights,
   postPositionCurves?: PostPositionCurves,
-  rawTimeData?: HorseRawKmTime
+  rawTimeData?: HorseRawKmTime,
+  fieldContext?: ModernNormalizationFactors['fieldContext']
 ) => {
   log.debug(`🔍 STRICT NORMALIZATION - Horse ${horse.horseId} (${extractedData.safeHorseName}):`);
   log.debug(`  - Has raw KM time: ${!!rawKmTime}`);
@@ -232,10 +233,11 @@ export const applyHorseNormalization = (
     shoesBackChanged: (horse as any).shoes?.backChanged,
   };
 
+  if (fieldContext && !rawTimeData?.usedInvalidTimeFallback) factors.fieldContext = fieldContext;
   const result = applyModernKmNormalization(rawKmTime, factors, weights, postPositionCurves);
 
   // Mark as from raw data — will be stored for post-race comparison
-  result.isEstimated = false;
+  result.isEstimated ??= false;
   result.normalizationFactors = factors;
 
   log.debug(`  - Final normalized time: ${result.modernNormalizedTime.minutes}:${result.modernNormalizedTime.seconds.toString().padStart(2, '0')}.${result.modernNormalizedTime.tenths} (FROM RAW DATA - WILL BE CACHED)`);

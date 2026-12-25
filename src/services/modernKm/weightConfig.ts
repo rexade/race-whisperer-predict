@@ -13,6 +13,10 @@ export function parseNormalizationWeights(value: unknown): NormalizationWeights 
   if (!isRecord(value)) return null;
 
   const parsed = { ...DEFAULT_WEIGHTS };
+  if ('fieldModel' in value) {
+    if (value.fieldModel !== 1) return null;
+    parsed.fieldModel = 1;
+  }
   let suppliedWeightCount = 0;
 
   for (const key of weightKeys) {
