@@ -23,8 +23,8 @@ export class RaceReanalysisService {
       if (!race.analysisComplete || race.horses.length === 0) return race;
       
       const context = weights.fieldModel === 1 ? fieldContext(race.horses.map(horse => ({
-        rawKmTime: horse.modernNormalizedResult?.isEstimated || horse.usedInvalidTimeFallback
-          ? undefined : horse.rawKmTime,
+        rawKmTime: horse.modernNormalizedResult?.isEstimated ? undefined : horse.rawKmTime,
+        invalidStart: horse.usedInvalidTimeFallback,
         liveOdds: horse.modernNormalizedResult?.normalizationFactors?.liveOdds,
         betDistribution: horse.modernNormalizedResult?.normalizationFactors?.betDistribution,
       })), race.date) : undefined;
@@ -36,13 +36,11 @@ export class RaceReanalysisService {
           return { ...horse, predictedTime: undefined, modernNormalizedResult: { ...previousResult, isEstimated: true } };
         }
         const factors = { ...stored };
-        if (context && !horse.usedInvalidTimeFallback) factors.fieldContext = context;
+        if (context) factors.fieldContext = horse.usedInvalidTimeFallback ? { ...context, neutralPace: true } : context;
         else delete factors.fieldContext;
         
         const modernNormalizedResult = applyModernKmNormalization(horse.rawKmTime, factors, weights, postPositionCurves);
-        // The field model refuses flagged invalid records. Legacy presets keep
-        // their original warning-only policy when the user switches back.
-        modernNormalizedResult.isEstimated ??= horse.usedInvalidTimeFallback ? false : previousResult.isEstimated;
+        modernNormalizedResult.isEstimated ??= previousResult.isEstimated;
         modernNormalizedResult.normalizationFactors = factors;
         const predictedTime = modernNormalizedResult.isEstimated
           ? undefined

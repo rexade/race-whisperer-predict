@@ -12,8 +12,9 @@ probability estimate. No reported result may be rounded up or clamped to 39%.
 For a ranking-model replacement, a candidate must:
 
 1. Achieve an unrounded `wins / races >= 0.39` on the declared evaluation set.
-2. Have strictly more first-choice wins than both factory `DEFAULT` (currently
-   V43) and the frozen V44 reference, evaluated on those same races and inputs.
+2. Have strictly more first-choice wins than `DEFAULT` (V43), the frozen V44
+   reference and, since 2026-12-25, the field model that is now the factory
+   default, evaluated on those same races and inputs.
    Meeting 39% is not enough if the incumbent is better; ties retain incumbents.
 3. Score every declared race with the complete active field and a unique known
    winner. Missing, estimated or invalid predictions exclude the whole race and

@@ -14,7 +14,7 @@ const v44 = () => {
 };
 
 describe('V44 frozen joint-calibration preset', () => {
-  it('is explicitly experimental and does not replace the V43 factory default', () => {
+  it('is explicitly experimental and leaves the V43 reference weights unchanged', () => {
     expect(v44().name).toContain('Experimental');
     expect(WEIGHT_PRESETS.find(preset => preset.name.startsWith('V43 '))?.weights)
       .toEqual(DEFAULT_WEIGHTS);

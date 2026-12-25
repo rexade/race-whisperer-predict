@@ -6,15 +6,21 @@ import { DEFAULT_WEIGHTS, type ModernNormalizationFactors, type NormalizationWei
 export const FIELD_MODEL_ID = 'field-2026-12-25';
 export const FIELD_TRAINING_THROUGH = '2026-08-25';
 export const FIELD_WEIGHTS: NormalizationWeights = { ...DEFAULT_WEIGHTS, fieldModel: 1 };
+/** Model used until the user saves another. DEFAULT_WEIGHTS stays V43, the frozen reference. */
+export const FACTORY_WEIGHTS = FIELD_WEIGHTS;
 // Preserve the existing coupon and spread scale. The fitted scores are negative
 // log strengths, so softmax must divide out this exact factor once.
 export const FIELD_SCORE_SCALE = 2.869;
 
 type Context = NonNullable<ModernNormalizationFactors['fieldContext']>;
-type Runner = { rawKmTime?: KmTime; liveOdds?: number; betDistribution?: number };
+type Runner = { rawKmTime?: KmTime; invalidStart?: boolean; liveOdds?: number; betDistribution?: number };
 
 export function fieldContext(runners: Runner[], date?: string): Context | undefined {
-  const times = runners.map(h => h.rawKmTime).filter(usableKmTime).map(kmTimeToSeconds).sort((a, b) => a - b);
+  const usable = runners.filter(h => usableKmTime(h.rawKmTime));
+  const trusted = usable.filter(h => !h.invalidStart);
+  // Foreign cards can lack valid starts for the whole field. Then the doubtful
+  // times only set the clock level; no horse gains or loses pace from them.
+  const times = (trusted.length ? trusted : usable).map(h => kmTimeToSeconds(h.rawKmTime!)).sort((a, b) => a - b);
   if (!times.length) return undefined;
   const mid = Math.floor(times.length / 2);
   const medianSeconds = (times[mid] + times[Math.floor((times.length - 1) / 2)]) / 2;
@@ -39,7 +45,7 @@ export function fieldFeatures(raw: number, f: ModernNormalizationFactors, ctx: C
   const phase = ctx.month ? (ctx.month - 1) * Math.PI / 6 : undefined;
   const age = f.horseBirthYear && f.raceYear ? f.raceYear - f.horseBirthYear : 5;
   return {
-    pace: bounded(raw - ctx.medianSeconds, -3, 3),
+    pace: ctx.neutralPace ? 0 : bounded(raw - ctx.medianSeconds, -3, 3),
     handicap: bounded((f.distance - distance) / 20, 0, 4),
     age: bounded(age - 5, -2, 6) / 3,
     barefoot: Number(f.shoesFront === '0') + Number(f.shoesBack === '0'),

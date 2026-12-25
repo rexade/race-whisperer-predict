@@ -38,7 +38,8 @@ export const processHorseResults = async (
     return { horse, rawTimeData, rawKmTime };
   });
   const context = weights.fieldModel === 1 ? fieldContext(inputs.map(({ horse, rawTimeData, rawKmTime }) => ({
-    rawKmTime: rawTimeData?.usedInvalidTimeFallback ? undefined : rawKmTime,
+    rawKmTime,
+    invalidStart: rawTimeData?.usedInvalidTimeFallback,
     liveOdds: horse.liveOdds,
     betDistribution: horse.betDistribution,
   })), race.date) : undefined;

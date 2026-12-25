@@ -1,9 +1,10 @@
 # Field model: separate kilometre time and win chance
 
-The preset "Fältmodell – tid och vinstchans (Experimental)" ranks horses by win
-chance and predicts the kilometre time separately. **V43 remains the factory
-default.** The model passes the offline screen below, but its lead over V43 is
-within sampling uncertainty and it has not been tested on live, pre-race prices.
+The preset "Fältmodell – tid och vinstchans (standard)" ranks horses by win
+chance and predicts the kilometre time separately. **It has been the factory
+default since 2026-12-25**, approved by the owner. Its lead over V43 is within
+sampling uncertainty and it has not been tested on live, pre-race prices. See
+[Becoming the default](#becoming-the-default).
 
 ## Why
 
@@ -29,7 +30,8 @@ about it and used it anyway.
 - **Interface.** Field-model races show "Rankad efter vinstchans" instead of a
   time margin, and the weight sliders are hidden because the coefficients are fixed.
 
-V43 and V44 weights are unchanged.
+V43 and V44 weights are unchanged. This section describes the first version, when the
+model was still optional.)
 
 ## Data
 
@@ -81,9 +83,27 @@ The development races gave 333 winners, against 329 for V43 and 331 for V44.
   part of the frozen plan.
 - **Coupon returns were not measured.**
 - **Some coupons will be incomplete.** Of 447 later races, 46 were left out. In 29
-  a horse had no recorded time, which stops every model. In 15 a horse only had
-  times from invalid starts, which V43 accepts and the field model refuses. In 2
-  the stored time was impossible and is now refused for all models.
+  a horse had no recorded time, which stops every model. In 2 the stored time was
+  impossible and is now refused for all models. In 15 a horse only had times from
+  invalid starts; those were refused in this test but are scored since the change below.
+
+## Becoming the default
+
+- **Doubtful times.** A horse whose only times come from invalid starts is now
+  given the field's average pace instead of stopping the coupon. These are mostly
+  French cards (Vincennes) and Norwegian coldblood races. Across all collected
+  races 593 such horses won 69 times, against 58 expected from the odds.
+- **Same coverage as V43.** All 401 earlier results are unchanged. The 15 extra
+  races gave 7 winners, against 6 for V43 and 6 for V44. That rule was written after
+  seeing which races were refused, so those 15 are not an independent test.
+- **Totals on the 416 races every model can score:** field model 184, V43 176,
+  V44 171. The 39% floor, MRR and coverage limits hold against both references.
+- **V75/V85 alone does not pass.** On those 43 races the field model has more
+  winners (19 against 17 and 18), but coverage of the winner in the top three is
+  65.1% against 72.1% and 74.4%, outside the allowed one percentage point.
+- **References.** `DEFAULT_WEIGHTS` still means V43 so that older evaluations stay
+  reproducible. The app uses `FACTORY_WEIGHTS`. A future replacement must also beat
+  the field model, on races after its training period.
 
 ## Reproduction
 

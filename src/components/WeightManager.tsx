@@ -7,7 +7,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { RotateCcw, ChevronDown, Save, Upload, Download, FolderOpen } from "lucide-react";
 import { NormalizationWeights, PostPositionCurves, getDefaultPostPositionCurves } from '../services/modernKm/index';
-import { DEFAULT_WEIGHTS } from '../services/modernKm/types';
+import { FACTORY_WEIGHTS } from '../services/modernKm/fieldModel';
 import { WEIGHT_PRESETS, type WeightPreset } from '../services/modernKm/presetWeights';
 import {
   loadBrowserDefaultWeights,
@@ -65,7 +65,7 @@ const WeightManager: React.FC<WeightManagerProps> = ({
   };
 
   const resetToDefaults = () => {
-    onWeightsChange({ ...DEFAULT_WEIGHTS });
+    onWeightsChange({ ...FACTORY_WEIGHTS });
   };
 
   const saveAsDefault = () => {
@@ -452,6 +452,7 @@ const WeightManager: React.FC<WeightManagerProps> = ({
           </SelectContent>
         </Select>
         {isExperimentalPreset && <p className="border-l-2 border-warning pl-3 text-xs text-muted-foreground">Experimentell modell. Inte verifierad live.</p>}
+        {weights.fieldModel === 1 && <p className="border-l-2 border-border pl-3 text-xs text-muted-foreground">Standardmodell. Inte verifierad live.</p>}
       </section>
       <div className="flex items-center justify-between flex-wrap gap-2 border-y border-border py-3">
         <span className="text-xs text-muted-foreground">Viktkonfiguration</span>

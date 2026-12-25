@@ -7,7 +7,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { loadDataset, loadEvaluationDataset } from './cli-common';
 import { RaceResultProcessor } from '../src/components/v75/services/raceResultProcessor';
 import { sortByPrediction, predictedSeconds, rankingScoreSeconds } from '../src/components/v75/utils/raceRanking';
-import { horseKeyFromRaceHorse } from '../src/services/horseIdentity';
+import { horseKeyFromRaceHorse, horseKeyFromRawTime } from '../src/services/horseIdentity';
 import { FIELD_TRAINING_THROUGH, FIELD_WEIGHTS, fieldFeatures, TIME_COEFFICIENTS, RANK_COEFFICIENTS } from '../src/services/modernKm/fieldModel';
 import { DEFAULT_WEIGHTS, type ModernNormalizationFactors } from '../src/services/modernKm/types';
 import { V44_WEIGHTS, V44_CURVES } from '../src/services/modernKm/v44Model';
@@ -57,6 +57,12 @@ async function main([mode, output, input, ratings, games]: string[]) {
       const winners = [...actualResults].filter(([, actual]) => actual.position === 1);
       if (winners.length !== 1 || !active.includes(winners[0][0])) {
         excluded.push({ raceId, reason: 'missing-or-nonunique-winner' });
+        continue;
+      }
+
+      // The coefficients were fitted without fields that contain a doubtful time.
+      if (fitting && rawKmTimes.some(h => h.usedInvalidTimeFallback && active.includes(horseKeyFromRawTime(h)))) {
+        excluded.push({ raceId, reason: 'invalid-start-time' });
         continue;
       }
 

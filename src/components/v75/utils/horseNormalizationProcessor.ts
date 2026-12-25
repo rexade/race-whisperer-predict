@@ -233,7 +233,9 @@ export const applyHorseNormalization = (
     shoesBackChanged: (horse as any).shoes?.backChanged,
   };
 
-  if (fieldContext && !rawTimeData?.usedInvalidTimeFallback) factors.fieldContext = fieldContext;
+  if (fieldContext) {
+    factors.fieldContext = rawTimeData?.usedInvalidTimeFallback ? { ...fieldContext, neutralPace: true } : fieldContext;
+  }
   const result = applyModernKmNormalization(rawKmTime, factors, weights, postPositionCurves);
 
   // Mark as from raw data — will be stored for post-race comparison

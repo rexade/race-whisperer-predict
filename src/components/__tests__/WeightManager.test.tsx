@@ -15,8 +15,8 @@ beforeEach(() => {
   root = createRoot(container);
 });
 afterEach(() => { act(() => root.unmount()); container.remove(); });
-const render = (weights: NormalizationWeights) => act(() => {
-  root.render(<WeightManager weights={weights} onWeightsChange={vi.fn()} onPostPositionCurvesChange={vi.fn()} />);
+const render = (weights: NormalizationWeights, onWeightsChange = vi.fn()) => act(() => {
+  root.render(<WeightManager weights={weights} onWeightsChange={onWeightsChange} onPostPositionCurvesChange={vi.fn()} />);
 });
 
 it('offers no weight controls for the fixed field model', () => {
@@ -26,6 +26,13 @@ it('offers no weight controls for the fixed field model', () => {
 
   render(FIELD_WEIGHTS);
   expect(container.textContent).toContain('Koefficienterna är fasta');
-  expect(container.textContent).toContain('Experimentell modell. Inte verifierad live.');
+  expect(container.textContent).toContain('Standardmodell. Inte verifierad live.');
   expect(container.textContent).not.toContain('Distans');
+});
+
+it('resets to the field model', () => {
+  const onWeightsChange = vi.fn();
+  render(DEFAULT_WEIGHTS, onWeightsChange);
+  act(() => container.querySelector<HTMLButtonElement>('[aria-label="Återställ vikter"]')!.click());
+  expect(onWeightsChange).toHaveBeenCalledWith(FIELD_WEIGHTS);
 });

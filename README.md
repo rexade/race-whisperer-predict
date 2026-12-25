@@ -5,7 +5,8 @@ weighted km-time normalization model ranks every horse in a race; weights are tu
 against historical results. Existing measurements reuse historical data and do not
 establish a live betting advantage.
 
-V43 remains the factory default. V44 is a selectable experimental preset.
+The field model is the factory default since 2026-12-25. V43, the previous default, and V44
+are selectable presets.
 See [current application status](docs/PROJECT_STATUS.md) for model evidence,
 coupon behavior and the distinction between app features and offline experiments,
 and the [2026-09-26 review](docs/review-2026-09-26.md) for why first-choice

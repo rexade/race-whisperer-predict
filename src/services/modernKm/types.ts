@@ -49,6 +49,8 @@ export interface ModernNormalizationFactors {
     medianSeconds: number;
     month?: number;
     market: 'both' | 'odds' | 'shares' | 'none';
+    /** The horse only has a time from an invalid start: use the field's average pace. */
+    neutralPace?: boolean;
   };
   postPosition: number;
   /** Horse's preferred/historical distance (m) — used for individual distance adjustment. */

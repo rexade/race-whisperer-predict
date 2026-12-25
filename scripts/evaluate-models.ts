@@ -19,7 +19,7 @@ import { WEIGHT_PRESETS } from '../src/services/modernKm/presetWeights';
 import { horseKeyFromRaceHorse } from '../src/services/horseIdentity';
 import { sortByPrediction } from '../src/components/v75/utils/raceRanking';
 import { V44_WEIGHTS } from '../src/services/modernKm/v44Model';
-import { FIELD_TRAINING_THROUGH } from '../src/services/modernKm/fieldModel';
+import { FIELD_TRAINING_THROUGH, FIELD_WEIGHTS } from '../src/services/modernKm/fieldModel';
 import { MINIMUM_WIN_RATE, promotionCandidate, promotionDecision, type PromotionContext } from './model-promotion';
 
 interface ModelCandidate {
@@ -238,7 +238,7 @@ export function writeReport(inputs: EvaluationArguments, range: string, results:
     models: candidates.map(candidate => ({ ...candidate, sha256: sha(JSON.stringify(candidate)) })),
     dateRange: range,
     modelCount: results.length,
-    rule: 'At least 39% unrounded first-choice wins and strictly more wins than DEFAULT and V44 on every declared evaluation race.',
+    rule: 'At least 39% unrounded first-choice wins and strictly more wins than V43 (DEFAULT), V44 and the field model on every declared evaluation race.',
     promotionScreening: {
       ...context, minimumWinRate: MINIMUM_WIN_RATE, automaticPromotion: false,
       caveat: 'Historical screening only. Independent validation, chronology, model freeze and uncertainty review are required before replacement; future accuracy is not guaranteed.',
@@ -267,7 +267,7 @@ export async function main(args = process.argv.slice(2)) {
     console.log('Compares DEFAULT and every configured weight preset on a named holdout dataset.');
     console.log('Training dates must precede the evaluation period. Use --no-driver-ratings for an explicit driver-disabled comparison.');
     console.log('Outputs win-pick %, top-pick top-3 %, winner top-3/top-5 %, MRR, rank MAE, ROI when final odds are available, race count, and date range.');
-    console.log('Screening requires >=39% unrounded wins and strict improvement over DEFAULT and V44 on identical complete races. No automatic promotion.');
+    console.log('Screening requires >=39% unrounded wins and strict improvement over V43 (DEFAULT), V44 and the field model on identical complete races. No automatic promotion.');
     return;
   }
 
@@ -282,7 +282,8 @@ export async function main(args = process.argv.slice(2)) {
   if (!v44) throw new Error('Missing protected V44 reference');
   const context: PromotionContext = {
     expectedRaceIds: dataset.flatMap(day => day.races.map(race => race.raceId)),
-    baselineNames: ['DEFAULT', v44.name],
+    // Without races after its training period the incumbent is missing, which blocks screening.
+    baselineNames: ['DEFAULT', v44.name, WEIGHT_PRESETS.find(preset => preset.weights === FIELD_WEIGHTS)!.name],
     driverRatingsEnabled: inputs.ratingsDatasetPath !== null,
   };
   const results: ModelMetrics[] = [];
@@ -332,7 +333,7 @@ export async function main(args = process.argv.slice(2)) {
 
   console.log('');
   console.log(`Saved report: ${reportPath}`);
-  console.log('Rule: >=39% first-choice wins AND strictly better than DEFAULT and V44 on the same declared races. Independent validation is still required; no weights are changed.');
+  console.log('Rule: >=39% first-choice wins AND strictly better than V43 (DEFAULT), V44 and the field model on the same declared races. Independent validation is still required; no weights are changed.');
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

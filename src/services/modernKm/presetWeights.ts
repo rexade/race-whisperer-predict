@@ -34,7 +34,7 @@ export const WEIGHT_PRESETS: WeightPreset[] = [
   {
     name: 'V43 — Forward-selected (2026-08-30)',
     description:
-      'Current factory DEFAULT_WEIGHTS. Repaired historical audit (2026-09-15): ' +
+      'Factory default until 2026-12-25 and still the DEFAULT_WEIGHTS reference. Repaired historical audit (2026-09-15): ' +
       '237/604 (39.24%) versus the odds favourite 230/604 (38.08%) on the same races. ' +
       'The earlier 36.9% baseline mixed odds and betting favourites and is superseded. ' +
       'Reused closing-price data, not a demonstrated live advantage. ' +
@@ -81,9 +81,9 @@ export const WEIGHT_PRESETS: WeightPreset[] = [
     },
   },
   {
-    name: 'Fältmodell – tid och vinstchans (Experimental)',
-    description: 'Separata prognoser för kilometertid och vinstchans. Tränad på lopp till och med 25 augusti 2026.',
-    category: 'specialized',
+    name: 'Fältmodell – tid och vinstchans (standard)',
+    description: 'Standard sedan 25 december 2026. Separata prognoser för kilometertid och vinstchans. Tränad på lopp till och med 25 augusti 2026.',
+    category: 'balanced',
     weights: FIELD_WEIGHTS,
   },
   {

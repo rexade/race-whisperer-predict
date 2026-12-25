@@ -1,7 +1,7 @@
 
 import { KmTime, addSecondsToKmTime, cloneKmTime, kmTimeToSeconds } from '../utils/kmTimeUtils';
 import { usableKmTime } from '../utils/robustTimeConversion';
-import { predictFieldHorse } from './fieldModel';
+import { FACTORY_WEIGHTS, predictFieldHorse } from './fieldModel';
 import {
   ModernKmNormalizedResult,
   ModernNormalizationFactors,
@@ -302,7 +302,7 @@ let _cachedWeights: NormalizationWeights | null = null;
 
 /** Fetch active custom weights from backend and populate the cache. Call once on app startup. */
 export const initWeightsFromApi = async (): Promise<{ weights: NormalizationWeights; postPositionCurves?: PostPositionCurves }> => {
-  const fallbackWeights = loadBrowserDefaultWeights() ?? { ...DEFAULT_WEIGHTS };
+  const fallbackWeights = loadBrowserDefaultWeights() ?? { ...FACTORY_WEIGHTS };
 
   if (!isPersistenceApiEnabled()) {
     _cachedWeights = fallbackWeights;
@@ -330,7 +330,7 @@ export const initWeightsFromApi = async (): Promise<{ weights: NormalizationWeig
 };
 
 export const getDefaultWeights = (): NormalizationWeights => {
-  return _cachedWeights ?? loadBrowserDefaultWeights() ?? { ...DEFAULT_WEIGHTS };
+  return _cachedWeights ?? loadBrowserDefaultWeights() ?? { ...FACTORY_WEIGHTS };
 };
 
 // V41 default (2026-07-04): the flat calculator curves the V41 weights were

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyModernKmNormalization,
-  getDefaultWeights,
   type ModernNormalizationFactors,
 } from '@/services/modernKm';
+import { DEFAULT_WEIGHTS } from '@/services/modernKm/types';
 import type { V75RaceResult } from '../../types/raceResultTypes';
 import { RaceReanalysisService } from '../raceReanalysisService';
 
@@ -49,7 +49,7 @@ const factors: ModernNormalizationFactors = {
 describe('RaceReanalysisService', () => {
   it('reuses the complete original factor vector', () => {
     const rawKmTime = { minutes: 1, seconds: 14, tenths: 8 };
-    const weights = getDefaultWeights();
+    const weights = DEFAULT_WEIGHTS;
     const original = applyModernKmNormalization(rawKmTime, factors, weights);
     original.isEstimated = false;
     original.normalizationFactors = factors;

@@ -111,20 +111,47 @@ describe('field model', () => {
     expect(switchTo(v44, DEFAULT_WEIGHTS).horses).toEqual(original.horses);
   });
 
-  it('keeps damaged cached times and invalid fallbacks out of ranks and coupons', async () => {
+  it('keeps damaged cached times out of ranks and coupons', async () => {
     const records = history();
     records[0].rawBestTime = { minutes: 11, seconds: 30, tenths: 0 };
     records[2].usedInvalidTimeFallback = true;
     const race = await analyze(FIELD_WEIGHTS, input(), records);
-    expect(sortByPrediction(race.horses).map(h => h.horseId)).toEqual([2]);
+    expect(sortByPrediction(race.horses).map(h => h.horseId)).toEqual([2, 3]);
     expect(race.horses[0].modernNormalizedResult.normalizationFactors.fieldContext.medianSeconds).toBe(75);
-    expect(RaceScoreCalculator.prepareAnalysisData(race.horses).filter(h => h.predictedTime)).toHaveLength(1);
+    expect(RaceScoreCalculator.prepareAnalysisData(race.horses).filter(h => h.predictedTime)).toHaveLength(2);
     const card = Array.from({ length: 8 }, (_, i) => ({ ...race, raceId: String(i) }));
     expect(buildCouponPlan(card).status).toBe('incomplete');
     const legacy = await analyze(DEFAULT_WEIGHTS, input(), records);
     const [converted] = RaceReanalysisService.reanalyzeWithNewWeights([legacy], FIELD_WEIGHTS);
-    expect(sortByPrediction(converted.horses).map(h => h.horseId)).toEqual([2]);
+    expect(sortByPrediction(converted.horses)).toEqual(sortByPrediction(race.horses));
     const [restored] = RaceReanalysisService.reanalyzeWithNewWeights([converted], DEFAULT_WEIGHTS);
     expect(sortByPrediction(restored.horses)).toHaveLength(2);
+  });
+
+  it('scores a horse with only an invalid-start time as average pace', async () => {
+    const flagged = (seconds: number) => {
+      const records = history();
+      records[2] = { ...raw(3, seconds), usedInvalidTimeFallback: true };
+      return analyze(FIELD_WEIGHTS, input(), records);
+    };
+    const [fast, slow] = [await flagged(10), await flagged(20)];
+    const horse = (race: typeof fast, id: number) => race.horses.find(h => h.horseId === id)!;
+    expect(sortByPrediction(fast.horses)).toHaveLength(3);
+    // The doubtful time moves neither the horse, the field median nor the other horses.
+    for (const id of [1, 2, 3]) {
+      expect(rankingScoreSeconds(horse(fast, id))).toBe(rankingScoreSeconds(horse(slow, id)));
+      expect(predictedSeconds(horse(fast, id))).toBe(predictedSeconds(horse(slow, id)));
+    }
+    const trusted = await analyze(FIELD_WEIGHTS, input(), [raw(1, 12), raw(2, 15), raw(3, 13)]);
+    expect(horse(fast, 3).modernNormalizedResult.normalizationFactors.fieldContext.medianSeconds).toBe(73.5);
+    expect(horse(trusted, 3).modernNormalizedResult.normalizationFactors.fieldContext.medianSeconds).toBe(73);
+  });
+
+  it('can rank a field where every time is from an invalid start', async () => {
+    const records = history().map(record => ({ ...record, usedInvalidTimeFallback: true }));
+    const race = await analyze(FIELD_WEIGHTS, input(), records);
+    expect(sortByPrediction(race.horses).map(h => h.horseId)).toEqual([2, 3, 1]);
+    const legacy = await analyze(DEFAULT_WEIGHTS, input(), records);
+    expect(RaceReanalysisService.reanalyzeWithNewWeights([legacy], FIELD_WEIGHTS)[0].horses).toEqual(race.horses);
   });
 });

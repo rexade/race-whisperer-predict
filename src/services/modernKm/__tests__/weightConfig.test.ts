@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_WEIGHTS } from '../types';
+import { FIELD_WEIGHTS } from '../fieldModel';
 import {
   loadBrowserDefaultWeights,
   saveBrowserDefaultWeights,
@@ -10,7 +11,7 @@ import {
 
 describe('weight configuration', () => {
   beforeEach(() => localStorage.clear());
-  afterEach(() => vi.unstubAllEnvs());
+  afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
   it('merges an older partial configuration with current defaults', () => {
     expect(parseNormalizationWeights({ postPosition: 1.25 })).toEqual({
@@ -46,6 +47,25 @@ describe('weight configuration', () => {
     await expect(initWeightsFromApi()).resolves.toEqual({
       weights: { ...DEFAULT_WEIGHTS, oddsLive: 2 },
     });
+  });
+
+  it.each(['true', 'false'])('starts with the field model when nothing is saved (backend: %s)', async enabled => {
+    vi.stubEnv('VITE_PERSISTENCE_API_ENABLED', enabled);
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{}')));
+    vi.resetModules();
+    const { getDefaultWeights, initWeightsFromApi } = await import('../index');
+
+    expect(getDefaultWeights()).toEqual(FIELD_WEIGHTS);
+    await expect(initWeightsFromApi()).resolves.toEqual({ weights: FIELD_WEIGHTS });
+  });
+
+  it('keeps a model the user has already saved', async () => {
+    saveBrowserDefaultWeights(DEFAULT_WEIGHTS);
+    vi.stubEnv('VITE_PERSISTENCE_API_ENABLED', 'false');
+    vi.resetModules();
+    const { initWeightsFromApi } = await import('../index');
+
+    await expect(initWeightsFromApi()).resolves.toEqual({ weights: DEFAULT_WEIGHTS });
   });
 
   it('saves weights as the browser default', () => {

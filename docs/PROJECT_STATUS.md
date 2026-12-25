@@ -4,14 +4,15 @@ Updated 2026-12-25.
 
 ## Application
 
-- Factory model: V43. Browser-saved settings may select a different model.
+- Factory model: the field model, since 2026-12-25. A model already saved in the browser or backend
+  is kept, so users who once picked V43 stay on it until they choose the field model.
 - V44: explicitly selectable experimental joint-calibration preset, not a replacement factory default. See [model identity and evidence](v44-joint-2026-09-15.md).
-- Field model (2026-12-25): explicitly selectable experimental preset that predicts time and win
-  chance separately. 177/401 first-choice winners on later races against 170 for V43 and 165 for V44;
-  the lead over V43 is within uncertainty and prices are closing prices, so V43 stays the default.
+- Field model (2026-12-25): predicts time and win chance separately. 184/416 first-choice winners on
+  later races against 176 for V43 and 171 for V44. The lead over V43 is within uncertainty and prices
+  are closing prices; the owner approved it as default on that basis. V43 stays selectable.
   Impossible raw times are now refused for every model. See [evidence and limits](field-model-2026-12-25.md).
 - Ranking-model replacements must satisfy the [39% acceptance floor](model-acceptance-2026-09-17.md)
-  and strictly beat both DEFAULT and V44 on the same complete evaluation races.
+  and strictly beat V43 (`DEFAULT`), V44 and the field model on the same complete evaluation races.
   Passing the offline screen alone is not release approval or a future guarantee.
 - Coupon planner: exact rectangular prefix allocation at the selected budget and supported stake. See [optimizer](coupon-optimizer-2026-09-16.md).
 - V75 row price (2026-12-25): 60 öre from 28 November 2026, 50 öre for older cards. Cards without
@@ -20,6 +21,10 @@ Updated 2026-12-25.
   two maximize expected payout, pricing win-pool odds against streck, while keeping 1/2 or 1/4 of
   the best hit chance. Not yet evaluated on real settlements. See [payout-aware goals](value-coupon-2026-09-26.md)
   and the [repository review](review-2026-09-26.md).
+- Live log (2026-12-25): `scripts/live-log.cmd` saves odds, streck and the coupon for every goal
+  60, 10 and 2 minutes before the deadline, then settles them with ATG's payouts and reserves.
+  Files stay in `data/live` on the computer that runs it. It places no bets. This is the first
+  test on prices a bettor could use; no conclusions until enough cards are settled.
 - Corrected source extraction: preserves scratches, genuine zeros, unknown equipment and consistent units. See [data repairs](dataset-repair-2026-09-15.md).
 - Shared coupon settings drive the results and Excel export. See [UI verification](ui-polish-2026-09-16.md) and [Excel verification](excel-export-2026-09-16.md).
 - Analysis refreshes market, equipment and scratch data before scoring. Missing
