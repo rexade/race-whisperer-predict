@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { allocateCouponCoverage, buildCouponPlan, COUPON_TEMPERATURE, coveragePlan, COUPON_RULES } from '../couponPlan';
+import { allocateCouponCoverage, buildCouponPlan, COUPON_MODES, COUPON_TEMPERATURE, coveragePlan, COUPON_RULES } from '../couponPlan';
 import { summarizeSelections } from '@/services/analysis/ticketBudget';
 import type { V75RaceResult } from '../../types/raceResultTypes';
 import type { GameType } from '@/config/game';
@@ -85,6 +85,27 @@ describe('coupon planner', () => {
     expect(buildCouponPlan(couponRaces(), { gameType: 'V86', stake: 0.5 }).status).toBe('invalid-stake');
     for (const budgetKr of [0, -1, NaN, Infinity, 10001, 1.001]) expect(buildCouponPlan(couponRaces(), { budgetKr }).status).toBe('invalid-budget');
     expect(buildCouponPlan(couponRaces(), { budgetKr: 0.49 }).status).toBe('infeasible');
+  });
+
+  it('charges 60 öre per V75 row from 28 November 2026 and never exceeds the budget', () => {
+    for (const [date, ore] of [['2025-10-18', 50], ['2026-11-27', 50], ['2026-11-28', 60], ['2026-12-26', 60], [undefined, 60]] as const) {
+      const races = couponRaces(7).map(race => ({ ...race, date, horses: race.horses.map(horse => ({ ...horse, betDistribution: 100 / 6 })) }));
+      for (const mode of COUPON_MODES) {
+        const plan = buildCouponPlan(races, { gameType: 'V75', budgetKr: 250, mode });
+        if (plan.status !== 'ready') throw Error(`${date} ${mode}: ${plan.status}`);
+        expect(plan.rowCostKr).toBe(ore / 100);
+        expect(plan.costKr).toBeCloseTo(plan.rows * ore / 100, 9);
+        expect(plan.rows * ore).toBeLessThanOrEqual(25_000);
+      }
+    }
+  });
+
+  it('uses the older V75 price only when every leg is dated before the change', () => {
+    const races = couponRaces(7).map((race, i) => ({ ...race, date: i === 6 ? '2026-11-28' : '2026-11-27' }));
+    const plan = buildCouponPlan(races, { gameType: 'V75' });
+    expect(plan.status === 'ready' && plan.rowCostKr).toBe(0.6);
+    const v85 = buildCouponPlan(couponRaces().map(race => ({ ...race, date: '2026-12-26' })));
+    expect(v85.status === 'ready' && v85.rowCostKr).toBe(0.5);
   });
 
   it('uses the actual product row price and required leg count', () => {

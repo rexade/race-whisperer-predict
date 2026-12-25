@@ -14,6 +14,8 @@ Updated 2026-12-25.
   and strictly beat both DEFAULT and V44 on the same complete evaluation races.
   Passing the offline screen alone is not release approval or a future guarantee.
 - Coupon planner: exact rectangular prefix allocation at the selected budget and supported stake. See [optimizer](coupon-optimizer-2026-09-16.md).
+- V75 row price (2026-12-25): 60 öre from 28 November 2026, 50 öre for older cards. Cards without
+  a date use the current price. Other games are unchanged.
 - Coupon goals (2026-09-26): Träffchans (default, the planner above), Balans and Värde. The latter
   two maximize expected payout, pricing win-pool odds against streck, while keeping 1/2 or 1/4 of
   the best hit chance. Not yet evaluated on real settlements. See [payout-aware goals](value-coupon-2026-09-26.md)

@@ -41,14 +41,18 @@ export type CouponValueSource = 'market' | 'model';
 
 // ATG's row prices and V85 reduced-stake rules, checked 2026-09-16.
 // Sources and scope: docs/coupon-optimizer-protocol-2026-09-16.md.
+// V75 rose from 50 to 60 öre when it returned on 2026-11-28, checked 2026-12-25:
+// https://www.mynewsdesk.com/se/atg/pressreleases/v75-r-tillbaka-paa-loerdagarna-premiaer-28-november-3467622
 export const COUPON_RULES: Partial<Record<GameType, { legs: number; rowCostOre: number }>> = {
-  V85: { legs: 8, rowCostOre: 50 }, V75: { legs: 7, rowCostOre: 50 },
+  V85: { legs: 8, rowCostOre: 50 }, V75: { legs: 7, rowCostOre: 60 },
   V86: { legs: 8, rowCostOre: 25 }, GS75: { legs: 7, rowCostOre: 100 },
   V64: { legs: 6, rowCostOre: 100 }, V65: { legs: 6, rowCostOre: 100 },
   V5: { legs: 5, rowCostOre: 100 }, V4: { legs: 4, rowCostOre: 200 },
   V3: { legs: 3, rowCostOre: 1000 }, dd: { legs: 2, rowCostOre: 500 },
   ld: { legs: 2, rowCostOre: 500 },
 };
+const V75_PRICE_CHANGE = '2026-11-28';
+const OLD_V75_ROW_COST_ORE = 50;
 
 export interface CouponOptions {
   budgetKr?: number;
@@ -65,7 +69,8 @@ export interface CouponLegProbabilities {
   topOdds?: number;
 }
 
-function budgetLimits(options: CouponOptions) {
+/** Without dates the current price applies, so a coupon can never exceed its budget. */
+function budgetLimits(options: CouponOptions, dates: Array<string | undefined> = []) {
   const { budgetKr = DEFAULT_BUDGET_KR, gameType = 'V85', stake = 1 } = options;
   const rules = COUPON_RULES[gameType];
   if (!rules) throw new RangeError('Unsupported coupon game');
@@ -73,7 +78,9 @@ function budgetLimits(options: CouponOptions) {
   const budgetOre = Math.round(budgetKr * 100);
   if (!Number.isFinite(budgetKr) || budgetKr <= 0 || budgetKr > MAX_COUPON_BUDGET_KR
     || Math.abs(budgetKr * 100 - budgetOre) > 1e-7) throw new RangeError('Invalid budget');
-  const rowCostOre = Math.round(rules.rowCostOre * stake);
+  const oldV75 = gameType === 'V75' && dates.length > 0
+    && dates.every(date => date && /^\d{4}-\d{2}-\d{2}$/.test(date) && date < V75_PRICE_CHANGE);
+  const rowCostOre = Math.round((oldV75 ? OLD_V75_ROW_COST_ORE : rules.rowCostOre) * stake);
   const rowLimit = stake < 1 ? 4000 : Infinity;
   return { rowCostOre, rowLimit, maxRows: Math.min(Math.floor(budgetOre / rowCostOre), rowLimit) };
 }
@@ -82,7 +89,10 @@ const canSingle = (odds?: number) => Number.isFinite(odds) && odds! > 1 && odds!
 
 /** Probability-only interface for audits. No outcomes enter the allocation. */
 export function allocateCouponCoverage(legs: CouponLegProbabilities[], options: CouponOptions = {}): number[] {
-  const { maxRows } = budgetLimits(options);
+  return coverLegs(legs, options, budgetLimits(options).maxRows);
+}
+
+function coverLegs(legs: CouponLegProbabilities[], options: CouponOptions, maxRows: number): number[] {
   const minCover = legs.map(leg => options.restrictSingles && !canSingle(leg.topOdds) ? 2 : 1);
   return allocateBudget(legs.map(leg => leg.probabilities), maxRows, minCover);
 }
@@ -146,7 +156,7 @@ export function buildCouponPlan(races: V75RaceResult[], options: CouponOptions =
   if (!rules) return unavailable('unsupported');
   if (!V85_STAKES.includes(stake) || (gameType !== 'V85' && stake !== 1)) return unavailable('invalid-stake');
   let limits: ReturnType<typeof budgetLimits>;
-  try { limits = budgetLimits(options); } catch { return unavailable('invalid-budget'); }
+  try { limits = budgetLimits(options, races.map(race => race.date)); } catch { return unavailable('invalid-budget'); }
   if (races.length !== rules.legs || new Set(races.map(r => r.raceId)).size !== races.length) return unavailable('incomplete');
   const ranked = races.map(r => sortByPrediction(r.horses ?? []));
   if (races.some((race, i) => !race.analysisComplete || !ranked[i].length || ranked[i].length !== race.horses.length
@@ -168,7 +178,7 @@ export function buildCouponPlan(races: V75RaceResult[], options: CouponOptions =
   let selectedIndices: number[][];
   let payoutWeight = 0;
   if (mode === 'hit') {
-    const counts = allocateCouponCoverage(ranked.map((horses, i) => ({ probabilities: probabilities[i], topOdds: horses[0].liveOdds })), options);
+    const counts = coverLegs(ranked.map((horses, i) => ({ probabilities: probabilities[i], topOdds: horses[0].liveOdds })), options, limits.maxRows);
     if (counts.length !== races.length) return unavailable('infeasible');
     selectedIndices = counts.map(n => Array.from({ length: n }, (_, i) => i));
   } else {
